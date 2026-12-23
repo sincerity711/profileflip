@@ -17,9 +17,9 @@ enum BrowserState {
 struct ActivationDeferred: LocalizedError {
     var errorDescription: String? {
         if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.UserNotificationCenter" {
-            return "浏览器已打开。请先处理 macOS 的系统提示，然后再切换。"
+            return L("error.prompt")
         }
-        return "浏览器已打开，系统未将窗口置前。请重试切换。"
+        return L("error.front")
     }
 }
 struct Browser {
@@ -78,9 +78,9 @@ struct Browser {
                 let matches = matchingRunningApps(for: p)
                 if matches.isEmpty { return .stopped }
                 if matches.count == 1 { return .running(matches[0]) }
-                return .blocked("发现多个匹配的 \(kind.shortName) 进程，已停止操作。")
+                return .blocked(L("error.processes", kind.shortName))
             }
-            return .blocked("无法读取目录锁。")
+            return .blocked(L("error.lock"))
         }
         let link: String
         do {
@@ -88,24 +88,24 @@ struct Browser {
         } catch where isPermissionDenied(error) {
             let matches = matchingRunningApps(for: p)
             if matches.count == 1 { return .running(matches[0]) }
-            return .blocked("无法读取目录锁，且未找到唯一匹配的 \(kind.shortName) 进程。")
+            return .blocked(L("error.lockProcess", kind.shortName))
         } catch {
-            return .blocked("目录锁与正在运行的 \(kind.shortName) 无法对应。请检查 \(kind.shortName) 是否已正常退出。")
+            return .blocked(L("error.lockMismatch", kind.shortName, kind.shortName))
         }
         guard let suffix = link.split(separator: "-").last, let pid = Int32(suffix), pid > 1,
             let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
             app.bundleIdentifier == kind.bundleIdentifier
         else {
-            return .blocked("目录锁与正在运行的 \(kind.shortName) 无法对应。请检查 \(kind.shortName) 是否已正常退出。")
+            return .blocked(L("error.lockMismatch", kind.shortName, kind.shortName))
         }
         guard matchesProcess(app, for: p) else {
-            return .blocked("进程路径或启动参数与目标不符，已停止操作。")
+            return .blocked(L("error.mismatch"))
         }
         return .running(app)
     }
     func quit(_ p: Profile) throws {
         guard case .running(let app) = state(p), app.terminate() else {
-            throw Problem("无法确认目标或 \(p.browser.shortName) 拒绝退出。请在目标窗口中退出。")
+            throw Problem(L("error.quit", p.browser.shortName))
         }
     }
     static func windows(_ pid: pid_t) -> Bool {
@@ -122,7 +122,7 @@ struct Browser {
             let version = plist["CFBundleShortVersionString"] as? String,
             !version.isEmpty, fm.isExecutableFile(atPath: Self.executable(app, kind: kind).path)
         else {
-            throw Problem("找不到可执行的 \(kind.displayName)。请检查安装。")
+            throw Problem(L("error.executable", kind.displayName))
         }
         return version
     }
@@ -133,7 +133,7 @@ struct Browser {
                 "--verify",
                 "-R=identifier \"\(kind.bundleIdentifier)\" and anchor apple generic and certificate leaf[subject.OU] = \(kind.teamID)",
                 app.path,
-            ], "无法验证 \(kind.shortName) 的 \(kind.signerName) 签名，未启动。")
+            ], L("error.signature", kind.shortName, kind.signerName))
     }
     func ownsClone(_ p: Profile) -> Bool {
         let root = layout.cloneRoot(p)
@@ -143,14 +143,14 @@ struct Browser {
     func prepare(_ p: Profile, custom: Bool) throws -> URL {
         try p.checkDirectory()
         let kind = p.browser
-        guard let source = layout.app(for: kind) else { throw Problem("请先安装 \(kind.displayName)。") }
+        guard let source = layout.app(for: kind) else { throw Problem(L("error.install", kind.displayName)) }
         let latest = try version(source, kind: kind)
         let last = p.root.appendingPathComponent("Last Version")
         if last.exists {
             do {
                 let previous = try String(contentsOf: last, encoding: .utf8).trimmed
                 guard !previous.isEmpty, previous.compare(latest, options: .numeric) != .orderedDescending else {
-                    throw Problem("此目录曾由更高版本的 \(kind.shortName) 使用。请先更新原版 \(kind.shortName)。")
+                    throw Problem(L("error.downgrade", kind.shortName, kind.shortName))
                 }
             } catch let problem as Problem {
                 throw problem
@@ -166,7 +166,7 @@ struct Browser {
             try root.makeDirectory()
             try Data(p.id.utf8).write(to: root.appendingPathComponent("owner"), options: .withoutOverwriting)
         }
-        guard ownsClone(p), target.canonical.path == target.path else { throw Problem("无法确认副本归属。") }
+        guard ownsClone(p), target.canonical.path == target.path else { throw Problem(L("error.cloneOwner")) }
         let stamp = root.appendingPathComponent("appearance")
         if (try? version(target, kind: kind)) == latest, (try? String(contentsOf: stamp, encoding: .utf8)) == p.appearance,
             target.appendingPathComponent("Icon\r").exists, (try? verify(target, kind: kind)) != nil
@@ -174,15 +174,15 @@ struct Browser {
             return target
         }
         let stage = root.appendingPathComponent(".staging-\(UUID().uuidString).app")
-        guard clonefile(source.path, stage.path, 0) == 0 else { throw Problem("APFS 克隆失败。请检查磁盘格式和可用容量。") }
+        guard clonefile(source.path, stage.path, 0) == 0 else { throw Problem(L("error.clone")) }
         defer { try? fm.removeItem(at: stage) }
         try verify(stage, kind: kind)
         guard NSWorkspace.shared.setIcon(Artwork.image(p.color, p.badge, kind: kind), forFile: stage.path, options: []),
             try version(stage, kind: kind) == latest, try version(source, kind: kind) == latest
-        else { throw Problem("图标生成失败，或 \(kind.shortName) 正在更新。") }
+        else { throw Problem(L("error.iconUpdate", kind.shortName)) }
         try verify(stage, kind: kind)
-        try command("/usr/sbin/spctl", ["--assess", "--type", "execute", stage.path], "macOS 未通过副本的执行评估。")
-        guard case .stopped = state(p), !cloneInUse(p) else { throw Problem("\(kind.shortName) 正在运行，暂不更新副本。") }
+        try command("/usr/sbin/spctl", ["--assess", "--type", "execute", stage.path], L("error.assessment"))
+        guard case .stopped = state(p), !cloneInUse(p) else { throw Problem(L("error.cloneRunning", kind.shortName)) }
         try exchange(stage, target)
         try Data(p.appearance.utf8).write(to: stamp, options: .atomic)
         return target
@@ -239,14 +239,14 @@ struct Browser {
         let final = state(p)
         if let expected {
             guard case .running(let app) = final, app.processIdentifier == expected else {
-                throw Problem("目标进程已改变，请重试。")
+                throw Problem(L("error.processChanged"))
             }
         } else if case .stopped = final {
             guard let source = layout.app(for: kind), try version(source, kind: kind) == version(bundle, kind: kind) else {
-                throw Problem("\(kind.shortName) 版本发生变化，请重试。")
+                throw Problem(L("error.versionChanged", kind.shortName))
             }
         } else {
-            throw Problem("目录正在使用，请稍后重试。")
+            throw Problem(L("error.folderBusy"))
         }
         var args = [
             "--user-data-dir=" + p.path, "--profile-directory=Default", "--no-first-run",
@@ -258,7 +258,7 @@ struct Browser {
         for site in sites {
             guard ["https", "http"].contains(site.scheme?.lowercased()), site.host != nil, site.user == nil,
                 site.password == nil
-            else { throw Problem("网址无效。") }
+            else { throw Problem(L("error.url")) }
             args.append(site.absoluteString)
         }
         if sites.isEmpty && expected != nil {
@@ -277,7 +277,7 @@ struct Browser {
             launched = nil
         }
         let target = expected ?? launched?.processIdentifier ?? 0
-        guard target > 0 else { throw Problem("未能启动「\(p.name)」。") }
+        guard target > 0 else { throw Problem(L("error.launch", p.name)) }
         for _ in 0..<240 {
             try await Task.sleep(nanoseconds: 125_000_000)
             if case .running(let app) = state(p), app.processIdentifier == target, Self.windows(target),
@@ -290,6 +290,6 @@ struct Browser {
                 break
             }
         }
-        throw Problem("未能确认「\(p.name)」窗口。请检查 \(kind.shortName) 提示和数据目录，未尝试其他身份。")
+        throw Problem(L("error.window", p.name, kind.shortName))
     }
 }

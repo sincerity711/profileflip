@@ -26,7 +26,7 @@
 
 ## 快速开始
 
-ProfileFlip 的 **0.5.0 预览版** 在 Mac 上显示为 **My Profiles**，界面为简体中文。准备好 macOS 14 或更新版本、Apple Command Line Tools，以及 Google Chrome 或 Microsoft Edge。
+ProfileFlip 的 **0.6.0 预览版** 在 Mac 上显示为 **My Profiles**，支持简体中文和英文。准备好 macOS 14 或更新版本、Apple Command Line Tools，以及 Google Chrome 或 Microsoft Edge。
 
 ```sh
 git clone https://github.com/sincerity711/profileflip.git
@@ -35,6 +35,8 @@ Scripts/install.sh
 ```
 
 脚本会在本机编译、签名并打开 `~/Applications/My Profiles.app`。已有安装会保留。只想构建时运行 `Scripts/build.sh`。日常使用无需 Node.js、第三方 Swift 包或服务器。
+
+首次打开时，界面语言跟随 macOS。按 **⌘,** 打开「设置」，在「语言」中选择「跟随系统」、**English** 或「简体中文」，切换后立即生效。
 
 > [!TIP]
 > 首次启动只预览可接管的目录。你也可以从空白环境开始。每个环境使用独立用户数据目录里的 `Default`，同一目录下的 Chrome 或 Edge 内置个人资料不会被逐个导入。

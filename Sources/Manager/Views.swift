@@ -65,7 +65,7 @@ struct Service: View {
                     Image(systemName: "globe").foregroundStyle(.secondary)
                 }
             }.frame(width: 17, height: 17).accessibilityHidden(true)
-            if !iconOnly { Text(name).lineLimit(1) }
+            if !iconOnly { Text(Account(service: name).displayService).lineLimit(1) }
         }
     }
 }
@@ -79,7 +79,7 @@ struct OpenButton: View {
         } label: {
             HStack(spacing: 6) {
                 if model.busy.contains(p.id) { ProgressView().controlSize(.small) }
-                Text(site != nil ? "打开网站" : model.running.contains(p.id) ? "切换" : "打开")
+                Text(site != nil ? L("profile.openSite") : model.running.contains(p.id) ? L("profile.switch") : L("profile.open"))
                 Image(systemName: "arrow.up.right").font(.system(size: 11, weight: .semibold))
             }
         }.buttonStyle(ActionStyle(small: true)).disabled(model.busy.contains(p.id))
@@ -90,20 +90,20 @@ struct More: View {
     let p: Profile
     var body: some View {
         Menu {
-            Button("更名或换图标") { model.panel = .editor(p) }
-            Button("在 Finder 中显示快捷方式") { NSWorkspace.shared.activateFileViewerSelecting([model.layout.shortcut(p)]) }
+            Button(L("profile.rename")) { model.panel = .editor(p) }
+            Button(L("profile.findShortcut")) { NSWorkspace.shared.activateFileViewerSelecting([model.layout.shortcut(p)]) }
             if model.custom && !model.running.contains(p.id) {
-                Button("用原版 \(p.browser.shortName) 打开") { model.open(p, original: true) }
+                Button(L("profile.original", p.browser.shortName)) { model.open(p, original: true) }
             }
-            if model.running.contains(p.id) { Button("退出此浏览器") { model.quit(p) } }
+            if model.running.contains(p.id) { Button(L("profile.quit")) { model.quit(p) } }
             if !p.primary {
                 Divider()
-                Button("移除…", role: .destructive) { model.panel = .remove(p) }
+                Button(L("profile.remove"), role: .destructive) { model.panel = .remove(p) }
             }
         } label: {
             Image(systemName: "ellipsis").font(.title3).frame(width: 25, height: 25).contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("管理 " + p.name)
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help(L("profile.manage") + p.name)
     }
 }
 extension View {
@@ -127,12 +127,12 @@ private struct TileAccount: View {
         HStack(spacing: 8) {
             Service(name: account.service, address: account.address)
                 .frame(width: 82, alignment: .leading).foregroundStyle(.secondary)
-                .help(account.service)
-            Text(account.user).lineLimit(1).truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading).help(account.user)
+                .help(account.displayService)
+            Text(account.displayUser).lineLimit(1).truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading).help(account.displayUser)
             if account.sessionHint == true {
                 Image(systemName: "globe").font(.caption).foregroundStyle(.secondary)
-                    .help("浏览器中有会话线索，请在网页核对登录状态")
+                    .help(L("account.sessionHelp"))
             }
         }.font(.system(size: 12.5)).frame(height: 19)
     }
@@ -165,14 +165,14 @@ struct Tile: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 if accounts.count > 3 {
-                    Button("全部 \(accounts.count) ›") { model.go(p.id) }
-                        .buttonStyle(.link).font(.caption).fixedSize().help("查看全部账户")
+                    Button(L("account.all", accounts.count)) { model.go(p.id) }
+                        .buttonStyle(.link).font(.caption).fixedSize().help(L("account.showAll"))
                 }
                 More(p: p)
             }
             VStack(alignment: .leading, spacing: 8) {
                 if accounts.isEmpty {
-                    Text("未读到账户")
+                    Text(L("account.empty"))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 ForEach(accounts.prefix(3)) { account in
@@ -185,7 +185,7 @@ struct Tile: View {
                     model.go(p.id)
                 } label: {
                     Label(
-                        model.inventoryUnavailable(p) ? "无法读取扩展" : "\(model.inventory(p).count) 个扩展",
+                        model.inventoryUnavailable(p) ? L("extensions.unavailable") : localizedCount("count.extensions", model.inventory(p).count),
                         systemImage: "puzzlepiece.extension")
                 }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
                 Spacer()
@@ -203,16 +203,16 @@ struct AccountRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Service(name: a.service, address: a.address).fontWeight(.medium)
-                Text(a.user).textSelection(.enabled).lineLimit(2)
+                Text(a.displayUser).textSelection(.enabled).lineLimit(2)
                 if a.sessionHint == true {
-                    Text("本机会话 · 请在网页核对身份" + (a.observed.map { " · " + $0.formatted() } ?? "")).font(.caption).foregroundStyle(.secondary)
-                } else if a.source == "Chrome 账户列表" {
-                    Text("Chrome 账户列表 · 网页登录状态未知").font(.caption).foregroundStyle(.secondary)
+                    Text(L("account.session") + (a.observed.map { " · " + $0.displayTime } ?? "")).font(.caption).foregroundStyle(.secondary)
+                } else if a.isGoogle {
+                    Text(L("account.chrome")).font(.caption).foregroundStyle(.secondary)
                 } else if let summary = a.douyinSummary {
                     let color: Color =
                         a.douyinState == .active
                         ? .green : (a.douyinState == .loggedInUnknown ? .blue : (a.douyinState == .signedOut ? .orange : .secondary))
-                    Text(summary + (a.douyinChecked.map { " · " + $0.formatted() } ?? "")).font(.caption)
+                    Text(summary + (a.douyinChecked.map { " · " + $0.displayTime } ?? "")).font(.caption)
                         .foregroundStyle(color)
                 }
             }
@@ -246,7 +246,7 @@ struct Detail: View {
             Button {
                 model.go("home")
             } label: {
-                Label("全部浏览器", systemImage: "chevron.left")
+                Label(L("profile.all"), systemImage: "chevron.left")
             }.buttonStyle(.plain).foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 Badge(p, 61)
@@ -266,15 +266,15 @@ struct Detail: View {
                 Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
             }
             HStack {
-                Text("账户").font(.title3.bold())
+                Text(L("account.heading")).font(.title3.bold())
                 if let date = p.checkedAt {
-                    Text("读取于 " + date.formatted()).font(.caption).foregroundStyle(.secondary)
+                    Text(L("account.read") + date.displayTime).font(.caption).foregroundStyle(.secondary)
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
                 let accounts = p.accounts
                 if accounts.isEmpty {
-                    Text("未读到账户").foregroundStyle(.secondary).padding(.vertical, 20)
+                    Text(L("account.empty")).foregroundStyle(.secondary).padding(.vertical, 20)
                 }
                 ForEach(accounts) { a in
                     if accounts.first?.id != a.id { Divider() }
@@ -282,18 +282,18 @@ struct Detail: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).surface()
             HStack {
-                Text("浏览器扩展").font(.title3.bold())
+                Text(L("extensions.heading")).font(.title3.bold())
                 Spacer()
                 if !p.primary {
                     let sourceName = model.primary(for: p.browser)?.name ?? p.browser.primarySuggestedName
-                    Button("从 \(sourceName) 导入") { model.panel = .extensions(p) }
+                    Button(L("extensions.import", sourceName)) { model.panel = .extensions(p) }
                         .buttonStyle(ActionStyle(small: true)).disabled(model.busy.contains(p.id))
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
                 let all = p.displayedExtensions(model.inventory(p))
                 if all.isEmpty {
-                    Text(model.inventoryUnavailable(p) ? "无法读取扩展目录。" : "暂未发现扩展").foregroundStyle(
+                    Text(model.inventoryUnavailable(p) ? L("extensions.readFailed") : L("extensions.none")).foregroundStyle(
                         .secondary
                     ).padding(.vertical, 14)
                 }
@@ -306,25 +306,25 @@ struct Detail: View {
                         } else {
                             Image(systemName: "puzzlepiece.extension").foregroundStyle(.secondary)
                         }
-                        Text(item.name).lineLimit(1)
+                        Text(item.displayName).lineLimit(1)
                         Spacer()
-                        Text(item.status)
+                        Text(L(item.status.rawValue))
                             .foregroundStyle(.secondary)
-                        if item.status == "待确认" || item.status == "未成功", let url = item.storeURL {
-                            Button(item.status == "待确认" ? "前往安装" : "重试安装") { model.open(p, site: url) }
+                        if item.status == .pending || item.status == .failed, let url = item.storeURL {
+                            Button(item.status == .pending ? L("extensions.install") : L("extensions.retry")) { model.open(p, site: url) }
                         }
                     }.padding(.vertical, 11)
                     if all.last?.id != item.id { Divider() }
                 }
             }.padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading).surface()
             if !p.inherited.isEmpty {
-                Text("创建时已继承 · " + p.inherited.joined(separator: "、")).foregroundStyle(.secondary)
+                Text(L("inherit.title") + p.inherited.map { L($0) }.joined(separator: " · ")).foregroundStyle(.secondary)
             }
-            Text("浏览器数据").font(.title3.bold())
+            Text(L("profile.data")).font(.title3.bold())
             HStack {
                 Text(p.path).textSelection(.enabled).foregroundStyle(.secondary)
                 Spacer()
-                Button("在 Finder 显示") { NSWorkspace.shared.activateFileViewerSelecting([p.root]) }
+                Button(L("common.finder")) { NSWorkspace.shared.activateFileViewerSelecting([p.root]) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

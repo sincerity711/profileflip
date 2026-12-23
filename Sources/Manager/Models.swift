@@ -27,7 +27,7 @@ extension URL {
     func identity() throws -> String {
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else {
-            throw Problem("目录不存在或已被替换。请恢复原目录后重试。\n" + path)
+            throw Problem(L("error.folder") + "\n" + path)
         }
         // st_dev on macOS APFS is assigned per boot; prefer the persistent volume UUID.
         if let uuid = try? resourceValues(forKeys: [.volumeUUIDStringKey]).volumeUUIDString, !uuid.isEmpty {
@@ -115,8 +115,8 @@ enum BrowserKind: String, Codable, CaseIterable, Equatable {
     }
     var storeName: String {
         switch self {
-        case .chrome: return "Chrome 商店"
-        case .edge: return "Edge / Chrome 扩展商店"
+        case .chrome: return L("extensions.chrome")
+        case .edge: return L("extensions.edge")
         }
     }
     var primarySuggestedName: String {
@@ -210,9 +210,25 @@ struct Account: Identifiable, Equatable {
         else { return nil }
         return url
     }
+    var unknownIdentity: Bool { (sessionHint == true && user.isEmpty) || douyinState == .loggedInUnknown }
+    var displayService: String {
+        switch service {
+        case "抖音": return L("service.douyin")
+        case "哔哩哔哩": return L("service.bilibili")
+        case "知乎": return L("service.zhihu")
+        case "小红书": return L("service.rednote")
+        default: return service
+        }
+    }
+    var displayUser: String {
+        if douyinState != nil {
+            return DouyinIdentity.displayUser(nickname: user, uniqueID: douyinHandle, uid: douyinUID)
+        }
+        return unknownIdentity ? L("account.unknown") : user
+    }
     var searchable: String {
         [
-            service, user, site?.host ?? "", douyinSummary ?? "",
+            service, displayService, displayUser, site?.host ?? "", douyinSummary ?? "",
             isGoogle ? "Google Gmail Gemini 谷歌" : "",
             isDouyin ? "抖音 Douyin \(douyinHandle ?? "") \(douyinUID ?? "")" : "",
         ].joined(separator: " ")
@@ -221,7 +237,13 @@ struct Account: Identifiable, Equatable {
 struct Addon: Identifiable, Equatable {
     let id: String
     let name: String
-    var status = "待确认"
+    enum Status: String {
+        case pending = "extensions.pending", installed = "extensions.installed"
+        case failed = "extensions.failed", found = "extensions.found"
+    }
+    var localizedNames = [AppLanguage: String]()
+    var displayName: String { localizedNames[AppLanguage.current.resolved] ?? name }
+    var status: Status = .pending
     var store: String? = nil
     var storeURL: URL? {
         guard id.validExtensionID else { return nil }
@@ -284,22 +306,22 @@ struct Profile: Identifiable, Codable, Equatable {
             name.rangeOfCharacter(from: CharacterSet(charactersIn: "/:").union(.controlCharacters)) == nil,
             badge.count <= 2, badge.rangeOfCharacter(from: .controlCharacters) == nil
         else {
-            throw Problem("请使用 1–40 个字符的名称，不能包含 / 或 :。图标最多两个字符。")
+            throw Problem(L("error.name"))
         }
     }
     func checkDirectory() throws {
         guard root.canonical.path == path, try root.matchesIdentity(identity) else {
-            throw Problem("无法核实「\(name)」的数据目录。请恢复原目录，或检查 Default 子目录。\n" + path)
+            throw Problem(L("error.profileFolder", name) + "\n" + path)
         }
         var info = stat()
         if lstat(user.path, &info) == 0 {
             guard info.st_mode & S_IFMT == S_IFDIR, user.canonical.path == user.path else {
-                throw Problem("无法核实「\(name)」的数据目录。请恢复原目录，或检查 Default 子目录。\n" + path)
+                throw Problem(L("error.profileFolder", name) + "\n" + path)
             }
         } else if primary && (errno == EPERM || errno == EACCES) {
             // macOS AppProtection may restrict inspecting inside the browser's primary data folder.
         } else {
-            throw Problem("无法核实「\(name)」的数据目录。请恢复原目录，或检查 Default 子目录。\n" + path)
+            throw Problem(L("error.profileFolder", name) + "\n" + path)
         }
     }
     func matches(_ query: String) -> Bool {
@@ -312,7 +334,7 @@ struct Profile: Identifiable, Codable, Equatable {
 
 final class Database {
     private var db: OpaquePointer?
-    private var error: Problem { Problem("无法保存或读取本机资料。\n" + String(cString: sqlite3_errmsg(db))) }
+    private var error: Problem { Problem(L("error.storage") + "\n" + String(cString: sqlite3_errmsg(db))) }
     init(_ layout: Layout) throws {
         try layout.base.makeDirectory()
         let file = layout.base.appendingPathComponent("profiles.sqlite")
@@ -377,10 +399,10 @@ final class Database {
             INSERT INTO profiles VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,payload=excluded.payload
             WHERE path=excluded.path AND identity=excluded.identity
             """, [p.id, p.path, p.identity, p.name, payload])
-        guard sqlite3_changes(db) == 1 else { throw Problem("目录归属发生变化，未保存。") }
+        guard sqlite3_changes(db) == 1 else { throw Problem(L("error.changed")) }
     }
     func remove(_ p: Profile) throws {
-        guard !p.primary else { throw Problem("主浏览器受保护。") }
+        guard !p.primary else { throw Problem(L("error.protected")) }
         try execute("DELETE FROM profiles WHERE id=? AND identity=?", [p.id, p.identity])
     }
 }
@@ -413,7 +435,7 @@ struct Discovery {
                 if primary {
                     suggested = kind.primarySuggestedName
                 } else if UUID(uuidString: original) != nil {
-                    suggested = (kind == .edge ? "Edge 恢复 " : "恢复 ") + original.prefix(6)
+                    suggested = (kind == .edge ? L("profile.recoveredEdge") : L("profile.recovered")) + original.prefix(6)
                 } else {
                     suggested = original
                 }

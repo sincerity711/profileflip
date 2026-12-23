@@ -2,10 +2,10 @@ import Foundation
 import SQLite3
 
 enum DouyinDestination: String, CaseIterable {
-    case home = "抖音首页"
-    case profile = "我的主页"
-    case creator = "创作者中心"
-    case live = "抖音直播"
+    case home = "douyin.home"
+    case profile = "douyin.profile"
+    case creator = "douyin.creator"
+    case live = "douyin.live"
 
     func url(secUID: String? = nil) -> URL? {
         switch self {
@@ -26,10 +26,10 @@ enum DouyinDestination: String, CaseIterable {
 
 enum DouyinIdentity {
     enum State: String, Codable {
-        case active = "已登录"
-        case loggedInUnknown = "已登录 · 待核对昵称"
-        case signedOut = "会话已过期"
-        case missing = "未检测到登录"
+        case active = "douyin.active"
+        case loggedInUnknown = "douyin.unknown"
+        case signedOut = "douyin.expired"
+        case missing = "douyin.missing"
     }
 
     struct ExtractedUser: Equatable {
@@ -52,6 +52,18 @@ enum DouyinIdentity {
         }
     }
 
+    static func displayUser(nickname: String?, uniqueID: String?, uid: String?) -> String {
+        if let nickname, !nickname.isEmpty {
+            if let uniqueID, !uniqueID.isEmpty, uniqueID.caseInsensitiveCompare(nickname) != .orderedSame {
+                return L("douyin.full", nickname, uniqueID)
+            }
+            return nickname
+        }
+        if let uniqueID, !uniqueID.isEmpty { return L("douyin.handle", uniqueID) }
+        if let uid, !uid.isEmpty { return "UID \(uid)" }
+        return L("douyin.anonymous")
+    }
+
     struct DetectionResult: Equatable {
         let state: State
         let nickname: String?
@@ -62,18 +74,6 @@ enum DouyinIdentity {
         let lastActivity: Date?
         let checkedAt: Date
         let blocked: Bool
-
-        var displayUser: String {
-            if let nickname, !nickname.isEmpty {
-                if let uniqueID, !uniqueID.isEmpty, uniqueID.caseInsensitiveCompare(nickname) != .orderedSame {
-                    return "\(nickname)（抖音号：\(uniqueID)）"
-                }
-                return nickname
-            }
-            if let uniqueID, !uniqueID.isEmpty { return "抖音号：\(uniqueID)" }
-            if let uid, !uid.isEmpty { return "UID \(uid)" }
-            return "已登录抖音账户"
-        }
 
         var hasIdentity: Bool {
             (nickname?.isEmpty == false) || (uniqueID?.isEmpty == false) || (uid?.isEmpty == false)
@@ -146,8 +146,8 @@ enum DouyinIdentity {
         let isLoggedIn = cookieLoggedIn || storageLoggedIn
 
         let sourceLabel = sources.isEmpty
-            ? "抖音本机检测"
-            : "抖音本机检测 · " + sources.joined(separator: " + ")
+            ? "Douyin"
+            : "Douyin · " + sources.joined(separator: " + ")
 
         if isLoggedIn {
             let state: State = best.hasIdentity ? .active : .loggedInUnknown
@@ -184,7 +184,7 @@ enum DouyinIdentity {
             uniqueID: nil,
             uid: nil,
             secUID: nil,
-            source: "抖音本机检测",
+            source: "Douyin",
             lastActivity: nil,
             checkedAt: now,
             blocked: blocked && !anyReadable
@@ -515,7 +515,7 @@ extension Account {
 
     var douyinSummary: String? {
         guard isDouyin else { return nil }
-        return douyinState?.rawValue
+        return douyinState.map { L($0.rawValue) }
     }
 }
 
@@ -524,7 +524,7 @@ extension Profile {
         accounts.removeAll { $0.isDouyin }
         guard result.state == .active || result.state == .loggedInUnknown else { return }
         accounts.append(Account(
-            service: "抖音", user: result.displayUser, address: "https://www.douyin.com/",
+            service: "抖音", user: result.nickname ?? "", address: "https://www.douyin.com/",
             source: result.source, observed: result.lastActivity ?? result.checkedAt,
             douyinState: result.state, douyinChecked: result.checkedAt, douyinHandle: result.uniqueID,
             douyinUID: result.uid, douyinSecUID: result.secUID))

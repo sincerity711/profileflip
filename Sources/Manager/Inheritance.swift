@@ -10,12 +10,14 @@ extension Addon {
 extension Profile {
     mutating func queueExtensions(_ choices: [Addon]) {
         addons += Addon.available(from: choices, excluding: addons).map {
-            Addon(id: $0.id, name: $0.name, store: $0.store)
+            var pending = $0
+            pending.status = .pending
+            return pending
         }
     }
     func displayedExtensions(_ installed: [Addon]) -> [Addon] {
         let found = Set(installed.map(\.id))
-        return addons.filter { !found.contains($0.id) && $0.status != "已安装" } + installed
+        return addons.filter { !found.contains($0.id) && $0.status != .installed } + installed
     }
 }
 
@@ -30,7 +32,7 @@ struct Inheritance {
         typealias Object = [String: Any]
         guard let json = try JSONSerialization.jsonObject(with: data) as? Object,
             let roots = json["roots"] as? [String: Object]
-        else { throw Problem("无法识别书签格式。") }
+        else { throw Problem(L("error.bookmarks")) }
         var next = 3
         func clean(_ node: Object, rootID: Int? = nil) -> Object? {
             guard let name = node["name"] as? String, let type = node["type"] as? String else { return nil }
@@ -49,7 +51,7 @@ struct Inheritance {
         for (index, key) in ["bookmark_bar", "other", "synced"].enumerated() {
             guard let node = roots[key], node["type"] as? String == "folder",
                 let result = clean(node, rootID: index + 1)
-            else { throw Problem("书签目录不完整。") }
+            else { throw Problem(L("error.bookmarkFolders")) }
             output[key] = result
         }
         return try JSONSerialization.data(withJSONObject: ["roots": output, "version": 1])
@@ -82,18 +84,18 @@ struct Inheritance {
             try p.user.makeDirectory()
             if !isEmpty {
                 guard let source, source.primary, source.browser == browser else {
-                    throw Problem("请先接管 \(browser.primarySuggestedName)。")
+                    throw Problem(L("error.primary", browser.primarySuggestedName))
                 }
                 try source.checkDirectory()
                 for filename in ["Bookmarks", "Preferences"] {
                     let marks = filename == "Bookmarks"
                     guard marks ? bookmarks : preferences else { continue }
                     let file = source.user.appendingPathComponent(filename)
-                    guard file.canonical.path == file.path else { throw Problem("源文件路径异常。") }
+                    guard file.canonical.path == file.path else { throw Problem(L("error.source")) }
                     let data = try Data(contentsOf: file)
                     let clean = try marks ? Self.cleanBookmarks(data) : Self.cleanPreferences(data)
                     try clean.write(to: p.user.appendingPathComponent(filename), options: .withoutOverwriting)
-                    p.inherited.append(marks ? "网页书签" : "书签栏与主页按钮偏好")
+                    p.inherited.append(marks ? "inherit.bookmarks" : "inherit.preferences")
                 }
                 p.queueExtensions(addons)
             }
@@ -139,18 +141,21 @@ struct Inheritance {
                 return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             }
             guard let manifest = json("manifest.json"), var name = manifest["name"] as? String else { return nil }
-            if name.hasPrefix("__MSG_") {
+            var localizedNames = [AppLanguage: String]()
+            if name.hasPrefix("__MSG_"), name.hasSuffix("__") {
                 let key = String(name.dropFirst(6).dropLast(2))
-                for lang in ["zh_CN", manifest["default_locale"] as? String ?? "en", "en"] where !lang.contains("/") {
-                    if let item = json("_locales/\(lang)/messages.json")?.first(where: {
-                        $0.key.lowercased() == key.lowercased()
-                    }),
-                        let translation = (item.value as? [String: Any])?["message"] as? String
-                    {
-                        name = translation
-                        break
-                    }
+                func translation(_ locale: String) -> String? {
+                    guard !locale.contains("/"), locale != "..",
+                        let item = json("_locales/\(locale)/messages.json")?.first(where: {
+                            $0.key.caseInsensitiveCompare(key) == .orderedSame
+                        }), let text = (item.value as? [String: Any])?["message"] as? String, !text.isEmpty
+                    else { return nil }
+                    return text
                 }
+                localizedNames[.english] = translation("en") ?? translation("en_US") ?? translation("en_GB")
+                localizedNames[.chinese] = translation("zh_CN") ?? translation("zh")
+                let fallback = (manifest["default_locale"] as? String).flatMap(translation)
+                name = fallback ?? localizedNames[.english] ?? localizedNames[.chinese] ?? name
             }
             if let variants = manifest["icons"] as? [String: String] {
                 for size in ["48", "64", "32", "128", "24", "16"] {
@@ -168,8 +173,8 @@ struct Inheritance {
             }
             let updateURL = (manifest["update_url"] as? String ?? "").lowercased()
             let store = updateURL.contains("edge.microsoft.com") ? "edge" : nil
-            return Addon(id: id, name: name, status: "本机发现", store: store)
-        }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            return Addon(id: id, name: name, localizedNames: localizedNames, status: .found, store: store)
+        }.sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
         return (list, icons, false)
     }
 }

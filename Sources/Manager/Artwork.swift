@@ -77,7 +77,7 @@ enum Artwork {
                         bitmapDataPlanes: nil, pixelsWide: n, pixelsHigh: n, bitsPerSample: 8, samplesPerPixel: 4,
                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
                     let context = NSGraphicsContext(bitmapImageRep: rep)
-                else { throw Problem("无法绘制图标。") }
+                else { throw Problem(L("error.draw")) }
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = context
                 context.imageInterpolation = .high
@@ -87,7 +87,7 @@ enum Artwork {
                 try rep.representation(using: .png, properties: [:])?.write(to: iconset.appendingPathComponent(file))
             }
         }
-        try command("/usr/bin/iconutil", ["-c", "icns", iconset.path, "-o", url.path], "无法生成 icns 图标。")
+        try command("/usr/bin/iconutil", ["-c", "icns", iconset.path, "-o", url.path], L("error.icon"))
     }
 }
 func command(_ path: String, _ args: [String], _ failure: String) throws {
@@ -106,7 +106,7 @@ func exchange(_ from: URL, _ to: URL) throws {
         return
     }
     guard renamex_np(from.path, to.path, UInt32(RENAME_SWAP)) == 0 else {
-        throw Problem("无法安全替换 \(to.lastPathComponent)。")
+        throw Problem(L("error.replace", to.lastPathComponent))
     }
 }
 struct Shortcuts {
@@ -123,7 +123,7 @@ struct Shortcuts {
         try p.checkDirectory()
         try layout.applications.makeDirectory()
         let dest = layout.shortcut(p)
-        if dest.exists && !owns(dest, p) { throw Problem("已有同名应用。请换个名称，原应用不会被覆盖。") }
+        if dest.exists && !owns(dest, p) { throw Problem(L("error.existingApp")) }
         let stage = layout.applications.appendingPathComponent(".mp-\(UUID().uuidString).app")
         defer { try? fm.removeItem(at: stage) }
         let contents = stage.appendingPathComponent("Contents")
@@ -143,9 +143,9 @@ struct Shortcuts {
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(
             to: contents.appendingPathComponent("Info.plist"))
         try Data(p.id.utf8).write(to: resources.appendingPathComponent("Open.myprofile"))
-        try command("/usr/bin/codesign", ["--force", "--sign", "-", stage.path], "快捷方式签名失败。")
-        try command("/usr/bin/codesign", ["--verify", stage.path], "快捷方式验证失败。")
-        guard !dest.exists || owns(dest, p) else { throw Problem("目标应用已改变。") }
+        try command("/usr/bin/codesign", ["--force", "--sign", "-", stage.path], L("error.sign"))
+        try command("/usr/bin/codesign", ["--verify", stage.path], L("error.verify"))
+        guard !dest.exists || owns(dest, p) else { throw Problem(L("error.destination")) }
         try exchange(stage, dest)
         do { try commit() } catch {
             if stage.exists { try exchange(stage, dest) } else if owns(dest, p) { try fm.removeItem(at: dest) }

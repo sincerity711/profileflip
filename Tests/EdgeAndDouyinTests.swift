@@ -184,13 +184,14 @@ extension Smoke {
                 && activeResult.uniqueID == "dy_xiaolongbao" && activeResult.uid == "8899112233"
                 && activeResult.secUID == "MS4wLjABAAAA_testSecUid123456",
             "localStorage WAL extraction")
-        try expect(activeResult.displayUser == "小笼包测试（抖音号：dy_xiaolongbao）", "douyin display user")
+        let expectedLabel = AppLanguage.current == .english
+            ? "小笼包测试 (Douyin ID: dy_xiaolongbao)" : "小笼包测试（抖音号：dy_xiaolongbao）"
 
         // Upgrade placeholder in place (no duplicate account!)
         edgeProfile.applyDouyinDetection(activeResult)
         try expect(
             edgeProfile.accounts.count == 1 && edgeProfile.accounts[0].douyinState == .active
-                && edgeProfile.accounts[0].user == "小笼包测试（抖音号：dy_xiaolongbao）"
+                && edgeProfile.accounts[0].displayUser == expectedLabel
                 && edgeProfile.accounts[0].symbol == "douyin",
             "upgrade placeholder in place")
 
@@ -227,7 +228,7 @@ extension Smoke {
         edgeProfile.applyDouyinDetection(idbResult)
         try expect(
             edgeProfile.accounts.count == 1 && edgeProfile.accounts[0].douyinState == .active
-                && edgeProfile.accounts[0].user == idbResult.displayUser,
+                && edgeProfile.accounts[0].displayUser == L("douyin.full", "创作者二号", "99887766"),
             "replace previous identity on switch")
         try db.save(edgeProfile)
         try expect(try db.all().first { $0.id == edgeProfile.id }?.accounts.isEmpty == true,
@@ -258,7 +259,7 @@ extension Smoke {
         let hints = edgeProfile.accounts.filter { $0.sessionHint == true }
         try expect(hints.count == Website.supported.count && Set(hints.map(\.service)).count == hints.count, "one hint per site")
         try expect(hints.first { $0.service == "ChatGPT" }?.user == "new@example.org", "cached identity")
-        try expect(hints.first { $0.service == "GitHub" }?.user == "身份待确认", "reject spoofed origin")
+        try expect(hints.first { $0.service == "GitHub" }?.unknownIdentity == true, "reject spoofed origin")
         try expect(!edgeProfile.accounts.contains(saved), "discard previous labels")
         try expect(!String(decoding: try JSONEncoder().encode(edgeProfile), as: UTF8.self).contains("fixture-only"), "metadata only")
         try fm.removeItem(at: cookies)

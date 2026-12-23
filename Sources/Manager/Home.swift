@@ -28,9 +28,9 @@ struct Sidebar: View {
                 Image(nsImage: Artwork.brand).resizable().frame(width: 30, height: 30)
                 Text("My Profiles").font(.system(size: 17, weight: .bold))
             }.padding(.leading, 6).padding(.top, 18).padding(.bottom, 17)
-            row("home", "全部浏览器", "square.grid.2x2", model.profiles.count)
-            row("accounts", "账户索引", "person.2", model.counts)
-            Text("PROFILES").font(.system(size: 11, weight: .semibold)).tracking(0.7).foregroundStyle(.secondary)
+            row("home", L("profile.all"), "square.grid.2x2", model.profiles.count)
+            row("accounts", L("account.index"), "person.2", model.counts)
+            Text(L("profile.list")).font(.system(size: 11, weight: .semibold)).tracking(0.7).foregroundStyle(.secondary)
                 .padding(.leading, 11).padding(.top, 22).padding(.bottom, 5)
             ScrollView {
                 VStack(spacing: 3) { ForEach(model.profiles) { p in row(p.id, p.name, "", nil, p) } }
@@ -40,13 +40,13 @@ struct Sidebar: View {
                 model.scan()
                 model.panel = .importing
             } label: {
-                Label("接管已有浏览器", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity, alignment: .leading)
+                Label(L("profile.import"), systemImage: "square.and.arrow.down").frame(maxWidth: .infinity, alignment: .leading)
                     .padding(9)
             }
             Button {
                 model.panel = .settings
             } label: {
-                Label("启动设置", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading).padding(9)
+                Label(L("settings.title"), systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading).padding(9)
             }
         }.buttonStyle(.plain).padding(.horizontal, 12).padding(.bottom, 14).frame(width: 202)
             .background(
@@ -74,14 +74,14 @@ struct Home: View {
     var list: some View {
         let groups = AccountGroup.find(in: model.profiles, query: q)
         return VStack(alignment: .leading, spacing: 12) {
-            if groups.isEmpty { Text("暂无匹配账户").foregroundStyle(.secondary).padding(.vertical, 18) }
+            if groups.isEmpty { Text(L("account.noMatch")).foregroundStyle(.secondary).padding(.vertical, 18) }
             ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
-                        Text(group.entries.first.map { $0.account.user == "身份待确认" ? $0.account.service : $0.account.user } ?? group.id).fontWeight(.semibold).textSelection(
+                        Text(group.entries.first.map { $0.account.unknownIdentity ? $0.account.displayService : $0.account.displayUser } ?? group.id).fontWeight(.semibold).textSelection(
                             .enabled)
                         Spacer()
-                        Text("\(group.owners) 个浏览器 · \(group.entries.count) 条记录").font(.caption).foregroundStyle(
+                        Text(localizedCount("count.profiles", group.owners) + " · " + localizedCount("count.entries", group.entries.count)).font(.caption).foregroundStyle(
                             .secondary)
                     }.padding(.vertical, 12)
                     ForEach(group.entries) { entry in
@@ -96,7 +96,7 @@ struct Home: View {
         HStack(spacing: 10) {
             HStack {
                 Image(systemName: "magnifyingglass")
-                TextField("搜索浏览器、账户或网站", text: $model.query).textFieldStyle(.plain).focused($focused).foregroundStyle(
+                TextField(L("search.prompt"), text: $model.query).textFieldStyle(.plain).focused($focused).foregroundStyle(
                     .primary)
                 if model.query.isEmpty {
                     Text("⌘ K").font(.callout)
@@ -112,7 +112,7 @@ struct Home: View {
             Button {
                 model.panel = .editor(nil)
             } label: {
-                Label("新建", systemImage: "plus")
+                Label(L("profile.add"), systemImage: "plus")
             }.buttonStyle(ActionStyle(primary: true)).keyboardShortcut("n")
 
         }.padding(.top, 15).padding(.bottom, 10)
@@ -120,7 +120,7 @@ struct Home: View {
     }
     @ViewBuilder var content: some View {
         if !q.isEmpty {
-            heading("搜索结果", "\(results.count) 个浏览器")
+            heading(L("search.results"), localizedCount("count.profiles", results.count))
             ForEach(results.filter { $0.name.localizedCaseInsensitiveContains(q) }) { p in
                 HStack {
                     Badge(p, 34)
@@ -131,25 +131,25 @@ struct Home: View {
             }
             list
         } else if model.selected == "accounts" {
-            heading("账户索引", "\(model.counts) 条记录")
+            heading(L("account.index"), localizedCount("count.entries", model.counts))
             list
-            Text("账户信息直接从浏览器读取，仅在当前运行期间显示。实际登录状态以网页为准。").foregroundStyle(.secondary)
+            Text(L("account.privacy")).foregroundStyle(.secondary)
         } else if let p = model.profile(model.selected) {
             Detail(p: p)
         } else {
-            heading("全部浏览器", "\(model.profiles.count) 个 Profile · \(model.running.count) 个运行中")
+            heading(L("profile.all"), localizedCount("count.profiles", model.profiles.count) + " · " + L("count.running", model.running.count))
             if model.profiles.isEmpty {
                 VStack(spacing: 15) {
                     Image(nsImage: Artwork.brand).resizable().frame(width: 66, height: 66)
-                    Text(model.discovered.isEmpty ? "创建你的第一个浏览器" : "发现 \(model.discovered.count) 个本机浏览器").font(
+                    Text(model.discovered.isEmpty ? L("profile.createFirst") : localizedCount("count.found", model.discovered.count)).font(
                         .title2.bold())
-                    Text("原地接管已有环境，或从空白开始。登录数据保留在各自目录。").foregroundStyle(.secondary)
+                    Text(L("profile.emptyHelp")).foregroundStyle(.secondary)
                     HStack {
-                        Button("查看并接管") {
+                        Button(L("profile.review")) {
                             model.scan()
                             model.panel = .importing
                         }.buttonStyle(ActionStyle(primary: true))
-                        Button("新建浏览器") { model.panel = .editor(nil) }.buttonStyle(ActionStyle())
+                        Button(L("profile.new")) { model.panel = .editor(nil) }.buttonStyle(ActionStyle())
                     }
                 }.frame(maxWidth: .infinity).padding(.vertical, 47).surface(tint: .blue)
                 ForEach(model.discovered) { p in
@@ -157,7 +157,7 @@ struct Home: View {
                         Badge(p, 34)
                         Text(p.name).fontWeight(.medium)
                         Spacer()
-                        Text("待接管").foregroundStyle(.secondary)
+                        Text(L("profile.unmanaged")).foregroundStyle(.secondary)
                     }.padding(.horizontal, 14)
                 }
             } else {
@@ -181,6 +181,7 @@ struct Home: View {
                 scheme == .dark
                     ? Color(red: 0.124, green: 0.13, blue: 0.15) : Color(red: 0.978, green: 0.983, blue: 0.996))
         }
+        .id(model.language).environment(\.locale, model.language.locale)
         .frame(minWidth: 900, minHeight: 590)
         .overlay(alignment: .bottom) {
             if let text = model.notice {
@@ -200,7 +201,7 @@ extension View {
             "My Profiles",
             isPresented: Binding(get: { active && model.error != nil }, set: { if !$0 { model.error = nil } })
         ) {
-            Button("知道了") { model.error = nil }
+            Button(L("common.ok")) { model.error = nil }
         } message: {
             Text(model.error ?? "")
         }

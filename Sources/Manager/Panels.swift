@@ -8,7 +8,7 @@ struct Panels: View {
     func footer(_ title: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
         HStack {
             Spacer()
-            Button("取消") { model.panel = nil }.keyboardShortcut(.cancelAction)
+            Button(L("common.cancel")) { model.panel = nil }.keyboardShortcut(.cancelAction)
             Button(title, action: action).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                 disabled)
         }.controlSize(.large)
@@ -19,11 +19,11 @@ struct Panels: View {
             case .editor(let p): Editor(original: p)
             case .extensions(let p): ExtensionImport(target: p)
             case .importing:
-                Text("接管已有浏览器").font(.title2.bold())
-                Text("勾选后将创建 MP · 快捷方式，并在本机自动识别常用网站的账户和会话。原启动器和登录数据会保留。").foregroundStyle(.secondary).fixedSize(
+                Text(L("profile.import")).font(.title2.bold())
+                Text(L("import.help")).foregroundStyle(.secondary).fixedSize(
                     horizontal: false, vertical: true)
                 if model.discovered.isEmpty {
-                    Text("没有发现未接管的本机目录。").padding(.vertical)
+                    Text(L("import.empty")).padding(.vertical)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
@@ -52,44 +52,50 @@ struct Panels: View {
                         }.padding(4)
                     }.frame(height: min(398, CGFloat(model.discovered.count) * 113))
                 }
-                footer("接管所选 (\(checked.count))", disabled: checked.isEmpty || working) {
+                footer(L("import.selected", checked.count), disabled: checked.isEmpty || working) {
                     working = true
                     model.adopt(checked)
                     working = false
                     checked.removeAll()
                 }
             case .remove(let p):
-                Text("移除「\(p.name)」？").font(.title2.bold())
-                Text("将删除此环境的管理配置。生成的快捷方式及托管 \(p.browser.shortName) 副本将移入废纸篓。")
-                Text("保留原启动器、登录状态及浏览器数据，可重新接管。").fontWeight(.medium)
+                Text(L("remove.title", p.name)).font(.title2.bold())
+                Text(L("remove.help", p.browser.shortName))
+                Text(L("remove.keep")).fontWeight(.medium)
                 Text(p.path).textSelection(.enabled).foregroundStyle(.secondary)
                 HStack {
                     Spacer()
-                    Button("取消") { model.panel = nil }.keyboardShortcut(.cancelAction)
+                    Button(L("common.cancel")) { model.panel = nil }.keyboardShortcut(.cancelAction)
                     if model.running.contains(p.id) {
-                        Button("先退出此浏览器") { model.quit(p) }
+                        Button(L("remove.quit")) { model.quit(p) }
                     } else {
-                        Button("确认移除", role: .destructive) { model.remove(p) }
+                        Button(L("remove.confirm"), role: .destructive) { model.remove(p) }
                     }
                 }.controlSize(.large)
             case .settings:
-                Text("启动设置").font(.title2.bold())
-                Toggle("为浏览器生成独立运行图标（实验）", isOn: $model.custom)
-                Text("开启后，下次冷启动会用 APFS 克隆已签名的 Chrome / Edge，并设置 Finder 图标。原版升级后会重建副本。首次启动可能需要数十秒。").foregroundStyle(
+                Text(L("settings.title")).font(.title2.bold())
+                Picker(L("settings.language"), selection: $model.language) {
+                    ForEach(AppLanguage.allCases, id: \.self) { language in
+                        Text(language.title).tag(language)
+                    }
+                }.pickerStyle(.segmented).id(model.language)
+                Divider()
+                Toggle(L("settings.icons"), isOn: $model.custom)
+                Text(L("settings.iconsHelp")).foregroundStyle(
                     .secondary)
                 Label(
-                    "请固定 ~/Applications 中的 MP · 快捷方式。直接固定运行中的浏览器副本可能误开主环境。",
+                    L("settings.pin"),
                     systemImage: "exclamationmark.triangle.fill"
                 ).foregroundStyle(.orange)
-                Text("关闭时仍使用独立目录和带图标的快捷方式。已运行的实例不会被强制重启。")
+                Text(L("settings.off"))
                 Divider()
-                Button("显示本机管理目录") { NSWorkspace.shared.open(model.layout.base) }
+                Button(L("settings.folder")) { NSWorkspace.shared.open(model.layout.base) }
                 HStack {
                     Spacer()
-                    Button("完成") { model.panel = nil }.keyboardShortcut(.defaultAction)
+                    Button(L("common.done")) { model.panel = nil }.keyboardShortcut(.defaultAction)
                 }
             }
-        }.padding(24).frame(width: 510).fixedSize(horizontal: false, vertical: true).background(Color.canvas)
+        }.environment(\.locale, model.language.locale).padding(24).frame(width: 510).fixedSize(horizontal: false, vertical: true).background(Color.canvas)
     }
 }
 struct Editor: View {
@@ -110,58 +116,58 @@ struct Editor: View {
     }
     var display: String { badge.isEmpty && original == nil ? String(name.trimmed.prefix(1)).uppercased() : badge }
     var body: some View {
-        Text(original == nil ? "新建浏览器" : "编辑浏览器").font(.title2.bold())
+        Text(original == nil ? L("profile.new") : L("editor.edit")).font(.title2.bold())
         if original == nil {
-            Picker("浏览器内核", selection: $browser) {
+            Picker(L("editor.browser"), selection: $browser) {
                 ForEach(BrowserKind.allCases, id: \.self) { kind in
                     Text(kind.displayName).tag(kind)
                 }
             }.pickerStyle(.segmented)
             if model.layout.app(for: browser) == nil {
-                Label("本机未检测到 \(browser.displayName)，创建后安装该浏览器即可直接打开。", systemImage: "info.circle")
+                Label(L("editor.missing", browser.displayName), systemImage: "info.circle")
                     .font(.callout).foregroundStyle(.orange)
             }
         }
         HStack(spacing: 20) {
             Badge(color, display, browser, 78)
             VStack(alignment: .leading, spacing: 10) {
-                TextField("名称，例如 Work", text: $name)
-                TextField("角标编号或缩写，最多两个字符", text: $badge)
+                TextField(L("editor.name"), text: $name)
+                TextField(L("editor.badge"), text: $badge)
             }.textFieldStyle(.roundedBorder).controlSize(.large)
         }
         HStack(spacing: 13) {
-            Text("图标颜色").foregroundStyle(.secondary)
+            Text(L("editor.icon")).foregroundStyle(.secondary)
             ForEach(Artwork.colors.indices, id: \.self) { i in
                 Button {
                     color = i
                 } label: {
                     Circle().fill(Color(nsColor: Artwork.colors[i])).frame(width: 24, height: 24)
                         .overlay { if color == i { Image(systemName: "checkmark").bold().foregroundStyle(.white) } }
-                }.buttonStyle(.plain).accessibilityLabel("颜色 \(i+1)")
+                }.buttonStyle(.plain).accessibilityLabel(L("editor.color", i+1))
             }
         }
         if original == nil {
             Divider()
             if let source = model.primary(for: browser) {
                 Picker("", selection: $inherit) {
-                    Text("空白环境").tag(false)
-                    Text("从 \(source.name) 一次性继承").tag(true)
+                    Text(L("editor.blank")).tag(false)
+                    Text(L("editor.copy", source.name)).tag(true)
                 }.labelsHidden().pickerStyle(.segmented)
                 if inherit {
-                    Toggle("网页书签（仅 HTTP / HTTPS）", isOn: $plan.bookmarks).disabled(
+                    Toggle(L("editor.bookmarks"), isOn: $plan.bookmarks).disabled(
                         !source.user.appendingPathComponent("Bookmarks").exists)
-                    Toggle("偏好 · 书签栏和主页按钮", isOn: $plan.preferences).disabled(
+                    Toggle(L("editor.prefs"), isOn: $plan.preferences).disabled(
                         !source.user.appendingPathComponent("Preferences").exists)
-                    Text("扩展 · 创建后逐项在 \(browser.storeName) 确认安装").fontWeight(.medium)
+                    Text(L("editor.extensions", browser.storeName)).fontWeight(.medium)
                     let items = model.inventory(source)
                     if items.isEmpty {
-                        Text("未发现可选扩展。").foregroundStyle(.secondary)
+                        Text(L("editor.none")).foregroundStyle(.secondary)
                     } else {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 8) {
                                 ForEach(items) { a in
                                     Toggle(
-                                        a.name,
+                                        a.displayName,
                                         isOn: Binding(
                                             get: { plan.addons.contains { $0.id == a.id } },
                                             set: { on in
@@ -173,19 +179,19 @@ struct Editor: View {
                         }.frame(height: min(124, CGFloat(items.count) * 27))
                     }
                     Text(
-                        "将复制 \(Int(plan.bookmarks ? 1 : 0) + Int(plan.preferences ? 1 : 0)) 项设置或书签，\(plan.addons.count) 个扩展待安装。"
+                        L("editor.plan", Int(plan.bookmarks ? 1 : 0) + Int(plan.preferences ? 1 : 0), plan.addons.count)
                     ).font(.callout)
                 }
             }
-            Text("新目录不会继承登录状态、密码、历史、扩展私有数据或账户记录。").foregroundStyle(.secondary)
+            Text(L("editor.privacy")).foregroundStyle(.secondary)
         }
         Divider()
         HStack {
-            Text("MP · " + (name.trimmed.isEmpty ? "名称" : name.trimmed) + ".app").foregroundStyle(.secondary)
+            Text("MP · " + (name.trimmed.isEmpty ? L("editor.placeholder") : name.trimmed) + ".app").foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer()
-            Button("取消") { model.panel = nil }.keyboardShortcut(.cancelAction)
-            Button(original == nil ? "创建" : "保存") {
+            Button(L("common.cancel")) { model.panel = nil }.keyboardShortcut(.cancelAction)
+            Button(original == nil ? L("common.create") : L("common.save")) {
                 model.edit(
                     original, name: name, browser: browser, color: color, badge: display,
                     plan: inherit ? plan : Inheritance())
@@ -217,25 +223,25 @@ struct ExtensionImport: View {
         HStack {
             Badge(target, 38)
             VStack(alignment: .leading, spacing: 3) {
-                Text("从 \(sourceName) 导入扩展").font(.title2.bold())
-                Text("目标浏览器 · " + target.name).foregroundStyle(.secondary)
+                Text(L("extensions.title", sourceName)).font(.title2.bold())
+                Text(L("extensions.target") + target.name).foregroundStyle(.secondary)
             }
         }
         if let source {
             if loading {
                 ProgressView().controlSize(.small)
             } else if model.inventoryUnavailable(source) {
-                Text("无法读取 \(source.name) 的扩展目录。")
+                Text(L("extensions.sourceError", source.name))
             } else if items.isEmpty {
-                Text(model.inventory(source).isEmpty ? "\(source.name) 中暂无可导入的扩展。" : "目标浏览器已有这些扩展。")
+                Text(model.inventory(source).isEmpty ? L("extensions.sourceEmpty", source.name) : L("extensions.present"))
             } else {
                 if model.inventoryUnavailable(target) {
-                    Text("无法读取目标扩展，请确认勾选项。").foregroundStyle(.secondary)
+                    Text(L("extensions.targetError")).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Text("已选 \(choices.count) / \(items.count)").fontWeight(.medium)
+                    Text(L("extensions.selection", choices.count, items.count)).fontWeight(.medium)
                     Spacer()
-                    Button(choices == ids ? "取消全选" : "全选") { selected = choices == ids ? [] : ids }
+                    Button(choices == ids ? L("extensions.deselect") : L("menu.selectAll")) { selected = choices == ids ? [] : ids }
                         .buttonStyle(.link)
                 }
                 ScrollView {
@@ -249,23 +255,23 @@ struct ExtensionImport: View {
                                     if let icon = model.addonIcons[source.id]?[item.id] {
                                         Image(nsImage: icon).resizable().scaledToFit().frame(width: 18, height: 18)
                                     }
-                                    Text(item.name).lineLimit(1).help(item.name)
+                                    Text(item.displayName).lineLimit(1).help(item.displayName)
                                     Spacer()
                                 }
                             }.frame(height: 32)
                         }
                     }.padding(.horizontal, 10)
                 }.frame(height: min(CGFloat(items.count) * 32, 224)).padding(.vertical, 5).surface()
-                Text("将在「\(target.name)」打开 \(choices.count) 个 \(target.browser.storeName)页面。请逐个确认安装。扩展设置和登录状态不会复制。")
+                Text(L("extensions.notice", target.name, choices.count, target.browser.storeName))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            Text("请先在「接管已有浏览器」中选择 \(target.browser.primarySuggestedName)。")
+            Text(L("extensions.needsPrimary", target.browser.primarySuggestedName))
         }
         HStack {
             Spacer()
-            Button("取消") { model.panel = nil }.keyboardShortcut(.cancelAction)
-            Button("导入并打开商店") { model.importExtensions(into: target, selected: choices) }
+            Button(L("common.cancel")) { model.panel = nil }.keyboardShortcut(.cancelAction)
+            Button(L("extensions.continue")) { model.importExtensions(into: target, selected: choices) }
                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
                 .disabled(loading || choices.isEmpty || model.busy.contains(target.id))
         }.controlSize(.large)

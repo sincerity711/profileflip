@@ -18,4 +18,4 @@ for i in {1..180}; do
   sleep .25
 done
 [[ "$(cat result.txt)" == PASS ]]
-echo "PASS · menu bar, window shortcuts, live count, switching and hot/cold launch"
+echo "PASS · live language switching, menu bar, window shortcuts, live count, switching and hot/cold launch"

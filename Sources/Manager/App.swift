@@ -52,6 +52,12 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.center()
         window.setFrameAutosaveName("MyProfiles.Main")
         makeMenus()
+        makeStatusItem()
+        manager.$language.dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in
+            guard let self else { return }
+            self.makeMenus()
+            self.updateStatus(self.manager.running.count)
+        }.store(in: &subscriptions)
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.manager.poll() }
         }
@@ -111,28 +117,30 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return menu
         }
         let app = submenu("My Profiles")
-        app.addItem(withTitle: "启动设置…", action: #selector(settings), keyEquivalent: ",").target = self
-        app.addItem(withTitle: "隐藏 My Profiles", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: L("menu.settings"), action: #selector(settings), keyEquivalent: ",").target = self
+        app.addItem(withTitle: L("menu.hide"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(.separator())
-        app.addItem(withTitle: "收起到菜单栏", action: #selector(tuckAway), keyEquivalent: "q").target = self
-        let quit = app.addItem(withTitle: "彻底退出 My Profiles", action: #selector(quitManager), keyEquivalent: "q")
+        app.addItem(withTitle: L("menu.tuck"), action: #selector(tuckAway), keyEquivalent: "q").target = self
+        let quit = app.addItem(withTitle: L("menu.quit"), action: #selector(quitManager), keyEquivalent: "q")
         quit.keyEquivalentModifierMask = [.command, .option]
         quit.target = self
-        let file = submenu("文件")
-        file.addItem(withTitle: "新建浏览器", action: #selector(create), keyEquivalent: "n").target = self
-        file.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        let edit = submenu("编辑")
+        let file = submenu(L("menu.file"))
+        file.addItem(withTitle: L("profile.new"), action: #selector(create), keyEquivalent: "n").target = self
+        file.addItem(withTitle: L("menu.close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let edit = submenu(L("menu.edit"))
         for (title, key, action) in [
-            ("撤销", "z", "undo:"), ("重做", "Z", "redo:"), ("剪切", "x", "cut:"), ("复制", "c", "copy:"),
-            ("粘贴", "v", "paste:"), ("全选", "a", "selectAll:"),
+            (L("menu.undo"), "z", "undo:"), (L("menu.redo"), "Z", "redo:"), (L("menu.cut"), "x", "cut:"), (L("menu.copy"), "c", "copy:"),
+            (L("menu.paste"), "v", "paste:"), (L("menu.selectAll"), "a", "selectAll:"),
         ] {
             edit.addItem(withTitle: title, action: Selector(action), keyEquivalent: key)
         }
-        edit.addItem(withTitle: "搜索", action: #selector(search), keyEquivalent: "k").target = self
-        let win = submenu("窗口")
-        win.addItem(withTitle: "显示管理器", action: #selector(show), keyEquivalent: "0").target = self
-        win.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        edit.addItem(withTitle: L("menu.search"), action: #selector(search), keyEquivalent: "k").target = self
+        let win = submenu(L("menu.window"))
+        win.addItem(withTitle: L("menu.show"), action: #selector(show), keyEquivalent: "0").target = self
+        win.addItem(withTitle: L("menu.minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         NSApp.mainMenu = bar
+    }
+    private func makeStatusItem() {
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = status.button {
             button.image = NSImage(systemSymbolName: "person.crop.rectangle.stack", accessibilityDescription: "My Profiles")
@@ -155,7 +163,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func updateStatus(_ count: Int) {
         status.button?.title = count == 0 ? "" : " " + String(count)
-        let label = "My Profiles · \(count) 个浏览器运行中"
+        let label = L("tray.summary", count)
         status.button?.toolTip = label
         status.button?.setAccessibilityLabel(label)
     }

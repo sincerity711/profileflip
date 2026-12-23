@@ -23,6 +23,13 @@ final class Manager: ObservableObject {
     let browser: Browser
     let shortcuts: Shortcuts
     private var database: Database?
+    @Published var language = AppLanguage.current {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: AppLanguage.preference)
+            notice = nil
+            poll()
+        }
+    }
     @Published var profiles = [Profile]()
     @Published var discovered = [Profile]()
     @Published var selected = "home"
@@ -107,13 +114,13 @@ final class Manager: ObservableObject {
         perform {
             guard let source = primary(for: target.browser), let index = profiles.firstIndex(where: { $0.id == target.id }),
                 !profiles[index].primary, profiles[index].identity == target.identity, !busy.contains(target.id)
-            else { throw Problem("无法确认目标浏览器，请稍后重试。") }
+            else { throw Problem(L("error.target")) }
             let p = profiles[index]
             try source.checkDirectory()
             try p.checkDirectory()
             let choices = Addon.available(from: inventory(source), excluding: inventory(p))
                 .filter { selected.contains($0.id) }
-            guard !choices.isEmpty else { throw Problem("没有需要安装的扩展。") }
+            guard !choices.isEmpty else { throw Problem(L("error.noExtensions")) }
             profiles[index].queueExtensions(choices)
             panel = nil
             go(p.id)
@@ -121,9 +128,9 @@ final class Manager: ObservableObject {
         }
     }
     func status(_ p: Profile) -> String {
-        if busy.contains(p.id) { return "正在处理…" }
-        if issues[p.id] != nil { return "需要检查" }
-        return running.contains(p.id) ? "运行中" : "已关闭"
+        if busy.contains(p.id) { return L("profile.busy") }
+        if issues[p.id] != nil { return L("profile.check") }
+        return running.contains(p.id) ? L("profile.running") : L("profile.closed")
     }
     func go(_ id: String) {
         query = ""
@@ -154,7 +161,7 @@ final class Manager: ObservableObject {
     }
     func scan() { discovered = Discovery(layout: layout).scan(excluding: profiles) }
     func reload() throws {
-        guard let database else { throw Problem("本机数据库不可用。") }
+        guard let database else { throw Problem(L("error.database")) }
         let existing = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
         profiles = try database.all().map { configuration in
             var updated = configuration
@@ -178,7 +185,7 @@ final class Manager: ObservableObject {
         do { try work() } catch { self.error = error.localizedDescription }
     }
     func install(_ p: Profile, old: Profile? = nil) throws {
-        guard !busy.contains(p.id), let database else { throw Problem("请等待当前操作完成。") }
+        guard !busy.contains(p.id), let database else { throw Problem(L("error.busy")) }
         try shortcuts.install(p, replacing: old) { try database.save(p) }
     }
     func adopt(_ selected: Set<String>) {
@@ -190,7 +197,7 @@ final class Manager: ObservableObject {
             for p in discovered where selected.contains(p.id) { try install(p) }
             panel = nil
             go("home")
-            message("已原地接管 \(selected.count) 个浏览器，旧入口已保留。")
+            message(L("notice.added", selected.count))
         }
     }
     func edit(
@@ -203,7 +210,7 @@ final class Manager: ObservableObject {
                 !profiles.contains(where: {
                     $0.id != original?.id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame
                 })
-            else { throw Problem("已有同名浏览器，请换个名称。") }
+            else { throw Problem(L("error.duplicate")) }
             var target = ""
             var created: Profile?
             if let original, var p = profile(original.id) {
@@ -222,7 +229,7 @@ final class Manager: ObservableObject {
                     target = p.id
                 }
             } else {
-                throw Problem("找不到此 Profile。")
+                throw Problem(L("error.missing"))
             }
             try reload()
             if let created, let index = profiles.firstIndex(where: { $0.id == created.id }) {
@@ -230,7 +237,7 @@ final class Manager: ObservableObject {
             }
             panel = nil
             go(target)
-            message("快捷方式已更新。运行中的图标会在下次启动时更新。")
+            message(L("notice.updated"))
         }
     }
     func open(_ p: Profile, site: URL? = nil, original: Bool = false) {
@@ -249,7 +256,7 @@ final class Manager: ObservableObject {
             } catch {
                 self.error =
                     error.localizedDescription
-                    + (useClone ? "\n可从更多菜单选择「用原版 \(p.browser.shortName) 打开」，运行图标可能相同。" : "")
+                    + (useClone ? "\n" + L("error.fallback", p.browser.shortName) : "")
                 NSApp.activate(ignoringOtherApps: true)
             }
         }
@@ -261,7 +268,7 @@ final class Manager: ObservableObject {
             }),
             shortcuts.owns(layout.shortcut(p), p), (try? String(contentsOf: request, encoding: .utf8)) == p.id
         else {
-            error = "无法验证快捷方式。请在对应浏览器的更多菜单中选择「更名或换图标」，点击「保存」更新快捷方式。"
+            error = L("error.shortcut")
             return
         }
         open(p)
@@ -269,7 +276,7 @@ final class Manager: ObservableObject {
     func quit(_ p: Profile) {
         perform {
             try browser.quit(p)
-            message("已请求「\(p.name)」正常退出。")
+            message(L("notice.quit", p.name))
         }
     }
     func remove(_ p: Profile) {
@@ -277,7 +284,7 @@ final class Manager: ObservableObject {
             guard !p.primary, !busy.contains(p.id), case .stopped = browser.state(p), !browser.cloneInUse(p),
                 let database
             else {
-                throw Problem("请先正常退出目标浏览器并检查目录。")
+                throw Problem(L("error.quitFirst"))
             }
             let url = layout.shortcut(p)
             if shortcuts.owns(url, p) { try fm.trashItem(at: url, resultingItemURL: nil) }
@@ -286,7 +293,7 @@ final class Manager: ObservableObject {
             try reload()
             panel = nil
             go("home")
-            message("已移除管理记录，浏览器数据仍保留在原目录。")
+            message(L("notice.removed"))
         }
     }
 }

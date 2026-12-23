@@ -5,8 +5,33 @@ struct Smoke {
     static func expect(_ flag: Bool, _ message: String) throws {
         if !flag { throw Problem("FAIL: " + message) }
     }
+    static func checkTranslations() throws {
+        func catalog(_ language: AppLanguage) throws -> [String: String] {
+            let url = URL(fileURLWithPath: "Resources/\(language.rawValue).lproj/Localizable.strings")
+            let contents = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+            guard let labels = contents as? [String: String], !labels.isEmpty else { throw Problem("Empty catalog") }
+            return labels
+        }
+        let en = try catalog(.english), zh = try catalog(.chinese)
+        try expect(en.keys == zh.keys, "Translation keys differ")
+        for (key, value) in en {
+            let chinese = zh[key]!
+            try expect(!value.isEmpty && !chinese.isEmpty &&
+                value.components(separatedBy: "%@").count == chinese.components(separatedBy: "%@").count,
+                "Missing text or mismatched placeholders for " + key)
+        }
+        let english = AppLanguage.current == .english
+        try expect(L("menu.file") == (english ? "File" : "文件"), "Menu language")
+        try expect(localizedCount("count.profiles", 1) == (english ? "1 profile" : "1 个浏览器"), "Singular")
+        try expect(localizedCount("count.profiles", 2) == (english ? "2 profiles" : "2 个浏览器"), "Plural")
+        let account = Account(service: "知乎", sessionHint: true)
+        try expect(account.displayService == (english ? "Zhihu" : "知乎") &&
+            account.displayUser == (english ? "Identity unknown" : "身份待确认"), "Session label")
+        print("Verified \(en.count) translation pairs and \(AppLanguage.current.rawValue) labels")
+    }
     @MainActor static func main() async throws {
         _ = NSApplication.shared
+        try checkTranslations()
         let root = fm.temporaryDirectory.appendingPathComponent("MP Tests " + UUID().uuidString).canonical
         let fake = root.appendingPathComponent("Test Manager.app")
         try fake.appendingPathComponent("Contents").makeDirectory()
@@ -67,7 +92,7 @@ struct Smoke {
             do {
                 _ = try browser.prepare(edited, custom: false)
                 throw Problem("FAIL: downgrade allowed")
-            } catch { try expect(error.localizedDescription.contains("更高版本"), "downgrade") }
+            } catch { try expect(error.localizedDescription == L("error.downgrade", "Chrome", "Chrome"), "downgrade") }
             try fm.removeItem(at: last)
             let prefs = try Inheritance.cleanPreferences(
                 Data(#"{"browser":{"show_home_button":true,"other":"secret"},"accounts":["secret"]}"#.utf8))
@@ -103,16 +128,27 @@ struct Smoke {
             do {
                 try db.remove(source)
                 throw Problem("FAIL: removed primary")
-            } catch { try expect(error.localizedDescription.contains("受保护"), "protect primary") }
-            let a = Addon(id: String(repeating: "a", count: 32), name: "A", status: "已安装")
-            let b = Addon(id: String(repeating: "b", count: 32), name: "B", status: "已安装")
+            } catch { try expect(error.localizedDescription == L("error.protected"), "protect primary") }
+            let extensionDir = source.user.appendingPathComponent("Extensions/" + String(repeating: "d", count: 32) + "/1.0")
+            for (locale, label) in [("en", "Notes"), ("zh_CN", "笔记")] {
+                let directory = extensionDir.appendingPathComponent("_locales/" + locale)
+                try directory.makeDirectory()
+                try JSONSerialization.data(withJSONObject: ["title": ["message": label]])
+                    .write(to: directory.appendingPathComponent("messages.json"))
+            }
+            try Data(#"{"name":"__MSG_title__","default_locale":"zh_CN"}"#.utf8)
+                .write(to: extensionDir.appendingPathComponent("manifest.json"))
+            let installed = Inheritance.inspectExtensions(source).list
+            try expect(installed.first?.displayName == (AppLanguage.current == .english ? "Notes" : "笔记"), "Extension language")
+            let a = Addon(id: String(repeating: "a", count: 32), name: "A", status: .installed)
+            let b = Addon(id: String(repeating: "b", count: 32), name: "B", status: .installed)
             let candidates = Addon.available(from: [a, b, b, Addon(id: "../bad", name: "X")], excluding: [a])
             try expect(candidates == [b], "skip installed, duplicate and invalid extensions")
             var target = edited
             target.queueExtensions(candidates)
             target.queueExtensions(candidates)
             try expect(target.accounts == edited.accounts && target.addons.count == 1 &&
-                target.addons[0].status == "待确认" && target.addons[0].storeURL?.absoluteString ==
+                target.addons[0].status == .pending && target.addons[0].storeURL?.absoluteString ==
                 "https://chromewebstore.google.com/detail/" + b.id, "queue safely in existing profile")
             try db.save(target)
             try expect(try Database(layout).all().first { $0.id == target.id } == all[0], "no persisted extension list or account data")
@@ -123,7 +159,7 @@ struct Smoke {
             try plan.create(layout: layout, name: "Clean", color: 2, badge: "C", source: source) { new in
                 try expect(try fm.contentsOfDirectory(atPath: new.user.path) == ["Bookmarks"], "selected items only")
                 try expect(
-                    new.accounts.isEmpty && new.addons.first?.status == "待确认",
+                    new.accounts.isEmpty && new.addons.first?.status == .pending,
                     "no sessions or silent extension installs")
                 try db.save(new)
                 let moved = layout.data.appendingPathComponent("moved-out")

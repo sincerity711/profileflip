@@ -16,33 +16,33 @@ struct QuickPanel: View {
                 Text("My Profiles").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 Button(action: create) {
-                    Label("新建浏览器", systemImage: "plus")
-                }.help("新建浏览器")
+                    Label(L("profile.new"), systemImage: "plus")
+                }.help(L("profile.new"))
                 Button(action: settings) {
-                    Label("启动设置", systemImage: "gearshape")
-                }.help("启动设置")
+                    Label(L("settings.title"), systemImage: "gearshape")
+                }.help(L("settings.title"))
             }.labelStyle(.iconOnly).buttonStyle(.accessoryBar).padding(.horizontal, 14).frame(height: 50)
             Divider()
             if model.profiles.isEmpty {
-                Button("打开管理器，添加浏览器", action: show).buttonStyle(.link).padding(.vertical, 26)
+                Button(L("tray.empty"), action: show).buttonStyle(.link).padding(.vertical, 26)
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
-                        section("运行中", active)
-                        section("未运行", others)
+                        section(L("profile.running"), active)
+                        section(L("tray.stopped"), others)
                     }.padding(.horizontal, 7).padding(.vertical, 5)
                 }.scrollBounceBehavior(.basedOnSize).frame(height: min(380, height))
             }
             Divider()
             HStack {
                 Button(action: show) {
-                    Label("显示管理器", systemImage: "macwindow")
+                    Label(L("menu.show"), systemImage: "macwindow")
                 }.foregroundStyle(Color.accentColor)
                 Spacer()
-                Button("彻底退出", action: quit).foregroundStyle(.secondary)
-                    .help("退出 My Profiles，保留已打开的浏览器窗口")
+                Button(L("tray.quit"), action: quit).foregroundStyle(.secondary)
+                    .help(L("tray.quitHelp"))
             }.buttonStyle(.accessoryBar).padding(.horizontal, 10).frame(height: 43)
-        }.frame(width: 298).fixedSize(horizontal: false, vertical: true)
+        }.id(model.language).environment(\.locale, model.language.locale).frame(width: 310).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private func section(_ title: String, _ profiles: [Profile]) -> some View {
@@ -65,7 +65,7 @@ private struct QuickRow: View {
     var body: some View {
         let active = model.running.contains(p.id)
         let issue = model.issues[p.id]
-        let action = issue != nil ? "检查" : active ? "切换" : "打开"
+        let action = issue != nil ? L("tray.review") : active ? L("profile.switch") : L("profile.open")
         Button {
             choose(p)
         } label: {
@@ -90,7 +90,7 @@ private struct QuickRow: View {
                 .background(Color.accentColor.opacity(hovered ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(model.busy.contains(p.id))
-            .onHover { hovered = $0 }.help(issue ?? (action + "「" + p.name + "」"))
+            .onHover { hovered = $0 }.help(issue ?? (action + " " + p.name))
             .accessibilityLabel(action + " " + p.name)
     }
 }

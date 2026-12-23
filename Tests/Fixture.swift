@@ -62,13 +62,13 @@ extension App {
                     switch manager.profiles[i].name {
                     case "Default":
                         accounts = [
-                            Account(service: "Google", user: "personal@example.com", source: "Chrome 账户列表"),
+                            Account(service: "Google", user: "personal@example.com", source: "chrome"),
                             Account(service: "ChatGPT", user: "team@example.com", sessionHint: true),
                             Account(service: "Claude", user: "studio@example.org", sessionHint: true),
                         ]
                     case "Work":
                         accounts = [
-                            Account(service: "Google", user: "design.studio@example.com", source: "Chrome 账户列表"),
+                            Account(service: "Google", user: "design.studio@example.com", source: "chrome"),
                             Account(service: "Notion", user: "studio@example.org", sessionHint: true),
                             Account(service: "GitHub", user: "design-team", sessionHint: true),
                             Account(service: "Figma", user: "studio@example.org", sessionHint: true),
@@ -76,30 +76,44 @@ extension App {
                     case "Research":
                         accounts = [
                             Account(service: "Perplexity", user: "lab@example.com", sessionHint: true),
-                            Account(service: "ChatGPT", user: "身份待确认", sessionHint: true),
-                            Account(service: "抖音", user: "示例创作者", douyinState: .active),
+                            Account(service: "ChatGPT", user: "", sessionHint: true),
+                            Account(service: "抖音", user: "Studio", douyinState: .active),
                         ]
                     default: accounts = []
                     }
                     manager.profiles[i].accounts = accounts
                 }
                 await manager.refreshExtensions(source)
-                manager.go("home")
-                try await Task.sleep(nanoseconds: 700_000_000)
-                capture("home")
-                manager.panel = .editor(nil)
-                try await Task.sleep(nanoseconds: 600_000_000)
-                capture("editor")
-                manager.panel = nil
                 guard let target = manager.profiles.first(where: { $0.name == "Sandbox" }) else { throw Problem("no target") }
-                manager.go(target.id)
-                try await Task.sleep(nanoseconds: 600_000_000)
-                capture("detail")
-                manager.panel = .extensions(target)
-                try await Task.sleep(nanoseconds: 800_000_000)
-                capture("extensions")
-                manager.panel = nil
-                try await Task.sleep(nanoseconds: 400_000_000)
+                let identities = manager.profiles.flatMap { $0.accounts.map(\.lookupKey) }
+                for language in [AppLanguage.chinese, .english] {
+                    @MainActor func snapshot(_ name: String) async throws {
+                        try await Task.sleep(for: .milliseconds(650))
+                        capture(name + "-" + language.rawValue)
+                    }
+                    manager.go("home")
+                    manager.panel = .settings
+                    try await Task.sleep(for: .milliseconds(500))
+                    manager.language = language
+                    try await snapshot("settings")
+                    guard window.attachedSheet != nil, AppLanguage.current == language,
+                        NSApp.mainMenu?.item(at: 1)?.title == (language == .english ? "File" : "文件"),
+                        manager.profiles.flatMap({ $0.accounts.map(\.lookupKey) }) == identities
+                    else { throw Problem("Language switch failed: " + language.rawValue) }
+                    manager.panel = nil
+                    try await snapshot("home")
+                    manager.panel = .editor(nil)
+                    try await snapshot("editor")
+                    manager.panel = nil
+                    manager.go("accounts")
+                    try await snapshot("accounts")
+                    manager.go(target.id)
+                    try await snapshot("detail")
+                    manager.panel = .extensions(target)
+                    try await snapshot("extensions")
+                    manager.panel = nil
+                    try await Task.sleep(for: .milliseconds(400))
+                }
                 window.performClose(nil)
                 try await Task.sleep(nanoseconds: 350_000_000)
                 guard !window.isVisible, NSApp.activationPolicy() == .accessory else {

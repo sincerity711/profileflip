@@ -16,7 +16,10 @@ guard let manager = Bundle.main.object(forInfoDictionaryKey: "ManagerPath") as? 
     let request = Bundle.main.url(forResource: "Open", withExtension: "myprofile"),
     Bundle(path: manager)?.bundleIdentifier == managerID
 else {
-    fail("找不到管理器。请打开 My Profiles，重新生成快捷方式。")
+    let preference = UserDefaults(suiteName: managerID)?.string(forKey: "interfaceLanguage")
+    let chinese = preference == "zh-Hans" || (preference != "en" && Locale.preferredLanguages.first?.hasPrefix("zh") == true)
+    fail(chinese ? "找不到管理器。请打开 My Profiles，重新生成快捷方式。"
+        : "Can’t find My Profiles. Open My Profiles and recreate the shortcut.")
 }
 let config = NSWorkspace.OpenConfiguration()
 // Bring the manager forward so it can hand activation to the verified Chrome PID.

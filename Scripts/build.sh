@@ -21,7 +21,7 @@ if [[ "$id" == local.myprofiles.fixture ]]; then
   swiftc -D FIXTURE Sources/Launcher/main.swift -o "$app/Contents/Helpers/Launcher"
 fi
 cp Resources/AppIcon.png "$app/Contents/Resources/"
-cp -R Resources/Logos "$app/Contents/Resources/"
+cp -R Resources/Logos Resources/{en,zh-Hans}.lproj "$app/Contents/Resources/"
 "$app/Contents/MacOS/MyProfiles" --build-icon
 cp .build/App.icns "$app/Contents/Resources/"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -31,13 +31,14 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>MyProfiles</string>
 <key>CFBundleName</key><string>My Profiles</string>
 <key>CFBundleIconFile</key><string>App.icns</string>
-<key>CFBundleVersion</key><string>3</string>
-<key>CFBundleShortVersionString</key><string>0.5.0</string>
+<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleShortVersionString</key><string>0.6.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>
-<key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>CFBundleDocumentTypes</key><array><dict>
 <key>CFBundleTypeName</key><string>My Profiles Entry</string>
 <key>CFBundleTypeExtensions</key><array><string>myprofile</string></array>

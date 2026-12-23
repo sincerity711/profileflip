@@ -125,13 +125,13 @@ struct WebsiteAccounts {
         p.checkedAt = date
         var emails = Set<String>()
         for mail in google where emails.insert(mail.lowercased()).inserted {
-            p.accounts.append(Account(service: "Google", user: mail, source: "Chrome 账户列表", observed: date))
+            p.accounts.append(Account(service: "Google", user: mail, source: "chrome", observed: date))
         }
         for site in sessions ?? [] {
-            let user = identities[site.name] ?? "身份待确认"
+            let user = identities[site.name] ?? ""
             if site.name == "Google", emails.contains(user.lowercased()) { continue }
             p.accounts.append(Account(service: site.name, user: user, address: site.url,
-                source: "本机会话", observed: date, sessionHint: true))
+                source: "session", observed: date, sessionHint: true))
         }
         p.applyDouyinDetection(douyin)
     }

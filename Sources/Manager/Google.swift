@@ -3,8 +3,14 @@ import Foundation
 enum GoogleDestination: String, CaseIterable {
     case gmail = "Gmail"
     case gemini = "Gemini"
-    case account = "Google 账户"
-    case drive = "Google 云端硬盘"
+    case account = "google.account"
+    case drive = "google.drive"
+    var title: String {
+        switch self {
+        case .gmail, .gemini: return rawValue
+        case .account, .drive: return L(rawValue)
+        }
+    }
     var base: String {
         switch self {
         case .gmail: return "https://mail.google.com/mail/"
@@ -24,7 +30,7 @@ enum GoogleDestination: String, CaseIterable {
 
 enum GoogleIdentity {
     static let chooser = URL(
-        string: "https://accounts.google.com/AccountChooser?hl=en&continue=https%3A%2F%2Fmyaccount.google.com%2F")!
+        string: "https://accounts.google.com/AccountChooser?continue=https%3A%2F%2Fmyaccount.google.com%2F")!
     static let expression = try! NSRegularExpression(
         pattern: #"(?i)(?<![a-z0-9._%+\-])[a-z0-9._%+\-]+@[a-z0-9\-]+(?:\.[a-z0-9\-]+)*\.[a-z]{2,63}(?![a-z0-9_\-])"#)
     static func valid(_ text: String) -> Bool {
@@ -39,7 +45,8 @@ extension Account {
             && GoogleIdentity.valid(user.trimmed)
     }
     var lookupKey: String {
-        if (sessionHint == true && user == "身份待确认") || douyinState == .loggedInUnknown { return "session:" + service.lowercased() }
+        if unknownIdentity { return "session:" + service.lowercased() }
+        if isDouyin { return "douyin:" + (douyinUID ?? douyinHandle ?? user).lowercased() }
         return user.trimmed.lowercased()
     }
 }

@@ -5,19 +5,19 @@ struct DouyinOpen: View {
     let profile: Profile, account: Account
     var body: some View {
         Menu {
-            Text(account.user)
+            Text(account.displayUser)
             if let handle = account.douyinHandle, !handle.isEmpty {
-                Text("抖音号：" + handle)
+                Text(L("douyin.id") + handle)
             }
             ForEach(DouyinDestination.allCases, id: \.self) { dest in
                 if let url = dest.url(secUID: account.douyinSecUID) {
-                    Button(dest.rawValue) { model.open(profile, site: url) }
+                    Button(L(dest.rawValue)) { model.open(profile, site: url) }
                 }
             }
         } label: {
-            Label("打开抖音", systemImage: "arrow.up.right")
+            Label(L("douyin.open"), systemImage: "arrow.up.right")
         }
         .fixedSize().disabled(model.busy.contains(profile.id))
-        .help("在「\(profile.name)」中打开抖音相关页面。")
+        .help(L("douyin.help", profile.name))
     }
 }
