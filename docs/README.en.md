@@ -1,6 +1,6 @@
 <p align="center"><img src="../Resources/AppIcon.png" width="104" alt="My Profiles"></p>
 
-<h1 align="center">My Profiles</h1>
+<h1 align="center">ProfileFlip</h1>
 
 <p align="center">A native Chrome and Edge profile switcher for macOS.<br>
 <a href="../README.md">简体中文</a> · Preview 0.5.0 · Simplified Chinese interface</p>
@@ -14,12 +14,12 @@ Press **⌘K** to find a browser by email, username or website. Switch to a runn
 Use macOS 14 or later with Apple Command Line Tools and Chrome or Edge installed.
 
 ```sh
-git clone https://github.com/sincerity711/my-profiles.git
-cd my-profiles
+git clone https://github.com/sincerity711/profileflip.git
+cd profileflip
 Scripts/install.sh
 ```
 
-The installer builds and signs the app locally. It opens the new app in `~/Applications` and preserves any existing installation. To build without installing, run `Scripts/build.sh`. Run `Scripts/test.sh` for local smoke tests.
+The installer builds and signs ProfileFlip locally. The app appears as `~/Applications/My Profiles.app` on your Mac. Existing installations are preserved. To build without installing, run `Scripts/build.sh`. Run `Scripts/test.sh` for local smoke tests.
 
 ## First launch
 

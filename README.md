@@ -2,10 +2,10 @@
   <img src="Resources/AppIcon.png" width="114" alt="My Profiles">
 </p>
 
-<h1 align="center">My Profiles</h1>
+<h1 align="center">ProfileFlip</h1>
 
 <p align="center">
-  <strong>在 Mac 上，一眼认出每个 Chrome 和 Edge 窗口里的身份。</strong><br>
+  <strong>按邮箱找到对应窗口，在 Mac 菜单栏切换 Chrome 和 Edge 身份。</strong><br>
   <sub>A native macOS profile switcher for Chrome and Edge · SwiftUI + AppKit · macOS 14+</sub>
 </p>
 
@@ -26,11 +26,11 @@
 
 ## 快速开始
 
-当前为 **0.5.0 预览版**，界面为简体中文。准备好 macOS 14 或更新版本、Apple Command Line Tools，以及 Google Chrome 或 Microsoft Edge。
+ProfileFlip 的 **0.5.0 预览版** 在 Mac 上显示为 **My Profiles**，界面为简体中文。准备好 macOS 14 或更新版本、Apple Command Line Tools，以及 Google Chrome 或 Microsoft Edge。
 
 ```sh
-git clone https://github.com/sincerity711/my-profiles.git
-cd my-profiles
+git clone https://github.com/sincerity711/profileflip.git
+cd profileflip
 Scripts/install.sh
 ```
 
