@@ -1,0 +1,11 @@
+{
+  "name": "my-profiles-artwork",
+  "private": true,
+  "scripts": {
+    "icons": "node Scripts/icons.cjs"
+  },
+  "devDependencies": {
+    "@iconify-json/logos": "1.2.21",
+    "@resvg/resvg-js": "2.6.2"
+  }
+}

@@ -1,0 +1,15 @@
+# Local account mappings and browser data
+/profiles/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+.env
+.env.*
+
+# Builds and generated dependencies
+.build/
+node_modules/
+__pycache__/
+.DS_Store
+*.xcuserstate

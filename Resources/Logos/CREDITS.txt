@@ -1,0 +1,4 @@
+SVG Logos by Gil Barbara, distributed through @iconify-json/logos (CC0-1.0).
+https://github.com/gilbarbara/logos
+https://creativecommons.org/publicdomain/zero/1.0/
+Chrome and Edge variants are tinted for identifying local browser profiles. Product names and logos belong to their respective owners.
