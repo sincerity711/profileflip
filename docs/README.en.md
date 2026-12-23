@@ -3,7 +3,7 @@
 <h1 align="center">My Profiles</h1>
 
 <p align="center">A native Chrome and Edge profile switcher for macOS.<br>
-<a href="../README.md">简体中文</a> · Preview 0.4.0 · Simplified Chinese interface</p>
+<a href="../README.md">简体中文</a> · Preview 0.4.1 · Simplified Chinese interface</p>
 
 ![My Profiles with fictional accounts](preview.png)
 
@@ -24,6 +24,8 @@ The installer builds and signs the app locally. It opens the new app in `~/Appli
 ## First launch
 
 Review the discovered directories and select the ones to manage, or press **⌘N** to create an empty environment. You can import bookmarks and selected preferences once from the same browser. Removing an environment leaves its browser data in place. Press **⌥⌘Q** to quit the manager completely.
+
+Each card previews up to three accounts. Select **历史** to review previous entries and use the trash button to remove an individual record. Deleting a record leaves browser cookies and website sessions intact.
 
 ## Privacy and limitations
 

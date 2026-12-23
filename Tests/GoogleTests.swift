@@ -17,9 +17,10 @@ extension Smoke {
         card.accounts = [chat, p.accounts[1], legacy, p.accounts[0], p.accounts[2]]
         let originalOrder = card.accounts
         try expect(
-            card.homeAccounts == [p.accounts[0], p.accounts[1], p.accounts[2], chat, legacy]
+            card.homeAccounts == [p.accounts[0], p.accounts[2], chat]
+                && card.history == [p.accounts[1], legacy]
                 && card.accounts == originalOrder,
-            "homepage shows all labels, primary first, without rewriting annotations")
+            "separate history while preserving order and primary account")
         other.accounts.append(Account(service: "Google", user: "One@example.org"))
         other.accounts.append(Account(service: "Claude", user: "one@example.org"))
         let groups = AccountGroup.find(in: [p, other], query: " One@EXAMPLE.org ")

@@ -19,6 +19,43 @@ struct Panels: View {
             case .editor(let p): Editor(original: p)
             case .extensions(let p): ExtensionImport(target: p)
             case .douyinLabel(let p, let a): DouyinLabelEditor(profile: p, account: a)
+            case .history(let id):
+                if let profile = model.profile(id) {
+                    let records = profile.history
+                    HStack {
+                        Text("历史账户").font(.title2.bold())
+                        Text(profile.name).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
+                        Text("\(records.count) 条").foregroundStyle(.secondary)
+                    }
+                    Text("删除只影响本机记录，不会退出网站或清除 Cookie。")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(records) { a in
+                                if a.id != records.first?.id { Divider() }
+                                HStack(spacing: 12) {
+                                    Service(name: a.service, address: a.address, iconOnly: true)
+                                        .frame(width: 31, height: 31)
+                                        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(a.user).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                                            .textSelection(.enabled).help(a.user)
+                                        Text(a.service + " · " + a.historyReason)
+                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    Spacer()
+                                    DeleteHistoryButton(p: profile, a: a)
+                                }.padding(.horizontal, 12).frame(height: 62)
+                            }
+                        }
+                    }.frame(height: min(315, CGFloat(records.count) * 63)).scrollBounceBehavior(.basedOnSize)
+                        .surface()
+                }
+                HStack {
+                    Spacer()
+                    Button("完成") { model.panel = nil }.keyboardShortcut(.cancelAction).controlSize(.large)
+                }
             case .importing:
                 Text("接管已有浏览器").font(.title2.bold())
                 Text("勾选后将创建 MP · 快捷方式，并在本机自动识别常用网站的账户和会话。原启动器和登录数据会保留。").foregroundStyle(.secondary).fixedSize(

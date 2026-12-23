@@ -194,6 +194,19 @@ struct Account: Codable, Identifiable, Equatable {
     var douyinUID: String?
     var douyinSecUID: String?
     var sessionHint: Bool?
+
+    var isHistory: Bool {
+        guard sessionHint != true, chromePrimary != true else { return false }
+        if let state = googleState { return state == .signedOut || state == .missing }
+        if let state = douyinState { return state == .signedOut || state == .missing }
+        return observation == .previous || observation == .loginPage
+    }
+    var historyReason: String {
+        if let state = googleState { return state.rawValue }
+        if let state = douyinState { return state.rawValue }
+        return observation == .loginPage ? "上次打开时显示登录页" : "上次核对时显示了其他账户"
+    }
+
     var symbol: String? {
         let aliases = [
             "openai": "chatgpt", "gpt": "chatgpt", "anthropic": "claude", "google chrome": "google",
@@ -323,14 +336,16 @@ struct Profile: Identifiable, Codable, Equatable {
         douyinScanned = try c.decodeIfPresent(Date.self, forKey: .douyinScanned)
     }
 
+    var history: [Account] { accounts.filter(\.isHistory) }
+
     // Keep the stored annotation order intact. Swift's stable sort preserves order within each group.
     var homeAccounts: [Account] {
         func rank(_ account: Account) -> Int {
-            if account.sessionHint == true { return 1 }
+            if account.sessionHint == true { return 3 }
             guard account.isGoogle else { return 2 }
             return account.chromePrimary == true ? 0 : 1
         }
-        return accounts.sorted { rank($0) < rank($1) }
+        return accounts.filter { !$0.isHistory }.sorted { rank($0) < rank($1) }
     }
 
     func validate() throws {

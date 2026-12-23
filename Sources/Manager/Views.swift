@@ -156,22 +156,65 @@ private struct TileAccount: View {
     }
 
     var body: some View {
-        HStack(spacing: 7) {
-            Service(name: account.service, address: account.address).foregroundStyle(.secondary)
-                .frame(width: 80, alignment: .leading)
-            Text(account.user).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            Service(name: account.service, address: account.address)
+                .frame(width: 82, alignment: .leading).foregroundStyle(.secondary)
+                .help(account.service)
+            Text(account.user).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading).help(account.user)
             if showPrimary && account.chromePrimary == true {
-                Text("主账户").font(.caption).foregroundStyle(.secondary).fixedSize().help("Chrome 主账户")
+                Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.secondary)
+                    .accessibilityLabel("Chrome 主账户").help("Chrome 主账户")
             }
             if let status {
-                HStack(spacing: 4) {
-                    if !status.label.isEmpty { Text(status.label) }
-                    Image(systemName: status.icon)
-                }.font(.caption).fixedSize().foregroundStyle(status.color)
-                    .accessibilityElement(children: .ignore).accessibilityLabel(status.help).help(status.help)
+                Image(systemName: status.icon).font(.caption).foregroundStyle(status.color)
+                    .frame(width: 14).accessibilityLabel(status.label.isEmpty ? status.help : status.label).help(status.help)
             }
-        }.font(.system(size: 12.5))
+        }.font(.system(size: 12.5)).frame(height: 19)
+    }
+}
+
+struct HistoryButton: View {
+    @EnvironmentObject private var model: Manager
+    let p: Profile
+
+    var body: some View {
+        if !p.history.isEmpty {
+            Button {
+                model.panel = .history(p.id)
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "clock.arrow.circlepath")
+                    Text("历史 \(p.history.count)")
+                }.font(.system(size: 12)).fixedSize().padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.primary.opacity(0.06), in: Capsule())
+            }.buttonStyle(.plain).foregroundStyle(.secondary).help("查看和删除历史账户记录")
+        }
+    }
+}
+
+struct DeleteHistoryButton: View {
+    @EnvironmentObject private var model: Manager
+    @MPState private var confirming = false
+    let p: Profile
+    let a: Account
+
+    var body: some View {
+        if a.isHistory {
+            Button(role: .destructive) {
+                confirming = true
+            } label: {
+                Image(systemName: "trash").frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless).help("删除这条历史记录")
+            .accessibilityLabel("删除 \(a.service) 的历史记录")
+            .alert("删除这条历史记录？", isPresented: $confirming) {
+                Button("取消", role: .cancel) {}
+                Button("删除", role: .destructive) { model.deleteHistory(a, from: p) }
+            } message: {
+                Text("「\(p.name)」中的 \(a.service) · \(a.user)\n只删除 My Profiles 的这条记录。不会退出网站，也不会清除浏览器 Cookie。")
+            }
+        }
     }
 }
 
@@ -179,6 +222,7 @@ struct Tile: View {
     @EnvironmentObject var model: Manager
     let p: Profile
     var body: some View {
+        let accounts = p.homeAccounts
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Button {
@@ -200,22 +244,22 @@ struct Tile: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain)
+                if accounts.count > 3 {
+                    Button("全部 \(accounts.count) ›") { model.go(p.id) }
+                        .buttonStyle(.link).font(.caption).fixedSize().help("查看全部账户")
+                }
                 More(p: p)
             }
             VStack(alignment: .leading, spacing: 8) {
-                if p.accounts.isEmpty {
-                    Text("暂无账户记录").font(.callout).foregroundStyle(.secondary)
+                if accounts.isEmpty {
+                    Text(p.history.isEmpty ? "暂无账户记录" : "仅有历史记录")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                let accounts = p.homeAccounts
                 let multipleGoogle = accounts.lazy.filter(\.isGoogle).prefix(2).count == 2
-                ForEach(accounts.prefix(4)) { account in
+                ForEach(accounts.prefix(3)) { account in
                     TileAccount(account: account, showPrimary: multipleGoogle)
                 }
-                if accounts.count > 4 {
-                    Button("查看全部 \(accounts.count) 条记录") { model.go(p.id) }.buttonStyle(.link).font(.caption)
-                }
-            }.padding(.vertical, 12).frame(
-                maxWidth: .infinity, minHeight: 91, maxHeight: .infinity, alignment: .leading)
+            }.frame(maxWidth: .infinity, minHeight: 73, alignment: .leading).padding(.vertical, 14)
             Divider()
             HStack {
                 Button {
@@ -225,6 +269,7 @@ struct Tile: View {
                         model.inventoryUnavailable(p) ? "无法读取扩展" : "\(model.inventory(p).count) 个扩展",
                         systemImage: "puzzlepiece.extension")
                 }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
+                HistoryButton(p: p)
                 Spacer()
                 OpenButton(p: p)
             }.padding(.top, 10)
@@ -282,6 +327,7 @@ struct AccountRow: View {
             } else {
                 OpenButton(p: p, site: a.site)
             }
+            DeleteHistoryButton(p: p, a: a)
         }.padding(.vertical, 12)
     }
 }
@@ -314,16 +360,18 @@ struct Detail: View {
             }
             HStack {
                 Text("账户").font(.title3.bold())
+                HistoryButton(p: p)
                 if let date = p.checkedAt {
                     Text("更新于 " + date.formatted()).font(.caption).foregroundStyle(.secondary)
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
-                if p.accounts.isEmpty {
+                let accounts = p.homeAccounts
+                if accounts.isEmpty {
                     Text("暂无账户记录").foregroundStyle(.secondary).padding(.vertical, 20)
                 }
-                ForEach(p.accounts) { a in
-                    if p.accounts.first?.id != a.id { Divider() }
+                ForEach(accounts) { a in
+                    if accounts.first?.id != a.id { Divider() }
                     AccountRow(p: p, a: a)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).surface()

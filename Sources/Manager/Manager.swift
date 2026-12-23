@@ -2,6 +2,7 @@ import SwiftUI
 
 enum Panel: Identifiable {
     case editor(Profile?)
+    case history(String)
     case importing
     case extensions(Profile)
     case douyinLabel(Profile, Account)
@@ -12,6 +13,7 @@ enum Panel: Identifiable {
         case .editor: return "editor"
         case .extensions: return "extensions"
         case .douyinLabel(_, let a): return "douyin-" + a.id
+        case .history(let id): return "history-" + id
         case .importing: return "import"
         case .remove: return "remove"
         case .settings: return "settings"
@@ -104,6 +106,26 @@ final class Manager: ObservableObject {
             }
         }
     }
+    func deleteHistory(_ account: Account, from target: Profile) {
+        perform {
+            guard let database, let index = profiles.firstIndex(where: { $0.id == target.id }),
+                profiles[index].identity == target.identity, account.isHistory,
+                let row = profiles[index].accounts.firstIndex(where: {
+                    $0.id == account.id && $0.isHistory && $0.user == account.user && $0.service == account.service
+                })
+            else { throw Problem("账户记录已变化，请重新查看。") }
+            var updated = profiles[index]
+            updated.accounts.remove(at: row)
+            try database.save(updated)
+            profiles[index] = updated
+            if case .history(let id) = panel, id == updated.id {
+                if !updated.history.isEmpty { return }
+                panel = nil
+            }
+            message("已删除本机历史记录")
+        }
+    }
+
     func labelDouyin(profile target: Profile, account: Account, nickname: String, handle: String) {
         perform {
             guard let database, var p = profile(target.id), p.identity == target.identity,

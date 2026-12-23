@@ -77,10 +77,30 @@ extension App {
                     }
                     try manager.reload()
                 }
+                guard var preview = manager.primary else { throw Problem("missing fixture") }
+                preview.accounts.removeAll { $0.service == "Claude" || $0.isHistory }
+                preview.accounts.append(Account(service: "Claude", user: "archive@example.org", observation: .loginPage))
+                preview.accounts.append(Account(service: "ChatGPT", user: "past@example.com", observation: .previous))
+                try db.save(preview)
+                if var work = manager.profiles.first(where: { $0.name == "Work" }) {
+                    work.accounts = [
+                        Account(service: "Google", user: "design.studio@example.com", googleState: .active),
+                        Account(service: "Notion", user: "studio@example.org", observation: .matched),
+                        Account(service: "GitHub", user: "design-team", observation: .matched),
+                        Account(service: "Figma", user: "studio@example.org"),
+                    ]
+                    try db.save(work)
+                }
+                try manager.reload()
                 await manager.refreshExtensions(source)
                 manager.go("home")
                 try await Task.sleep(nanoseconds: 700_000_000)
                 capture("home")
+                manager.panel = .history(source.id)
+                try await Task.sleep(nanoseconds: 600_000_000)
+                capture("history")
+                manager.panel = nil
+                try await Task.sleep(nanoseconds: 500_000_000)
                 manager.panel = .editor(nil)
                 try await Task.sleep(nanoseconds: 600_000_000)
                 capture("editor")

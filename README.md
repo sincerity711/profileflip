@@ -22,11 +22,12 @@
 | 同时使用工作和个人账户 | 按 **⌘N** 新建环境，选浏览器、颜色和角标。书签和部分偏好可从同一浏览器的主环境一次性导入。 |
 | 接着用原来的环境 | 点「接管已有浏览器」，核对路径并勾选。原有目录和启动器保留。 |
 | 找到登录过某个网站的窗口 | 在「账户索引」查看本机记录。常用网站的会话提示会在后台刷新。 |
+| 清理历史账户 | 点卡片底部的「历史」，逐条删除本机记录。不会退出网站或清除 Cookie。 |
 | 关掉管理器窗口后继续切换 | 点菜单栏图标，或把 `~/Applications` 里的 **MP · 名称.app** 拖到 Dock。 |
 
 ## 快速开始
 
-当前为 **0.4.0 预览版**，界面为简体中文。准备好 macOS 14 或更新版本、Apple Command Line Tools，以及 Google Chrome 或 Microsoft Edge。
+当前为 **0.4.1 预览版**，界面为简体中文。准备好 macOS 14 或更新版本、Apple Command Line Tools，以及 Google Chrome 或 Microsoft Edge。
 
 ```sh
 git clone https://github.com/sincerity711/my-profiles.git
