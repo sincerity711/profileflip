@@ -120,34 +120,19 @@ struct WebsiteAccounts {
     }
 
     func apply(to p: inout Profile) {
-        // Only a browser profile identity is known here. Never assign a website session to an old email.
-        for mail in google where !p.accounts.contains(where: { $0.isGoogle && $0.lookupKey == mail.lowercased() }) {
+        // Every pass replaces the previous snapshot, including when a source is unavailable.
+        p.accounts = []
+        p.checkedAt = date
+        var emails = Set<String>()
+        for mail in google where emails.insert(mail.lowercased()).inserted {
             p.accounts.append(Account(service: "Google", user: mail, source: "Chrome 账户列表", observed: date))
         }
-        if let sessions {
-            let active = Set(sessions.map(\.name))
-            p.accounts.removeAll { $0.sessionHint == true && !active.contains($0.service) }
-            for site in sessions {
-                let user = identities[site.name] ?? "身份待确认"
-                let hint = p.accounts.firstIndex { $0.sessionHint == true && $0.service == site.name }
-                if identities[site.name] != nil && p.accounts.contains(where: {
-                    $0.sessionHint != true && $0.service == site.name && $0.lookupKey == user.lowercased()
-                }) {
-                    if let hint { p.accounts.remove(at: hint) }
-                    continue
-                }
-                if let index = hint {
-                    p.accounts[index].user = user
-                    p.accounts[index].observed = date
-                } else {
-                    p.accounts.append(Account(service: site.name, user: user, address: site.url,
-                        source: "本机会话", observed: date, sessionHint: true))
-                }
-            }
-            p.checkedAt = date
+        for site in sessions ?? [] {
+            let user = identities[site.name] ?? "身份待确认"
+            if site.name == "Google", emails.contains(user.lowercased()) { continue }
+            p.accounts.append(Account(service: site.name, user: user, address: site.url,
+                source: "本机会话", observed: date, sessionHint: true))
         }
-        if douyin.state != .missing || (sessions != nil && !douyin.blocked && p.accounts.contains(where: \.isDouyin)) {
-            p.applyDouyinDetection(douyin)
-        }
+        p.applyDouyinDetection(douyin)
     }
 }

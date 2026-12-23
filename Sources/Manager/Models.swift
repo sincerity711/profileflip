@@ -136,7 +136,6 @@ enum BrowserKind: String, Codable, CaseIterable, Equatable {
 struct Layout {
     let home: URL
     let manager: URL
-    let readme: URL?
     var support: URL { home.appendingPathComponent("Library/Application Support") }
     var base: URL { support.appendingPathComponent("My Profiles") }
     var data: URL { data(for: .chrome) }
@@ -158,54 +157,23 @@ struct Layout {
     func cloneRoot(_ p: Profile) -> URL { base.appendingPathComponent("Browsers.noindex/\(p.id)") }
     func clone(_ p: Profile) -> URL { cloneRoot(p).appendingPathComponent("Browser.app") }
     static var current: Layout {
-        let repo = Bundle.main.object(forInfoDictionaryKey: "ProjectDirectory") as? String
-        return Layout(
-            home: fm.homeDirectoryForCurrentUser, manager: Bundle.main.bundleURL,
-            readme: repo.map { URL(fileURLWithPath: $0).appendingPathComponent("profiles/legacy.md") })
+        Layout(home: fm.homeDirectoryForCurrentUser, manager: Bundle.main.bundleURL)
     }
 }
 
-struct Account: Codable, Identifiable, Equatable {
+struct Account: Identifiable, Equatable {
     var id = UUID().uuidString
     var service = ""
     var user = ""
     var address = ""
-    var source = "手动标注"
-    var confirmed: Date?
+    var source = ""
     var observed: Date?
-    enum Evidence: String, Codable {
-        case matched, previous, loginPage, verification
-        var description: String {
-            switch self {
-            case .matched: return "核对时显示此账户"
-            case .previous: return "保留的旧标注，核对时显示其他账户"
-            case .loginPage: return "核对时显示登录页"
-            case .verification: return "浏览器显示未登录，需重新验证"
-            }
-        }
-    }
-    var observation: Evidence?
-    var chromePrimary: Bool?
-    var googleState: GoogleIdentity.State?
-    var googleChecked: Date?
     var douyinState: DouyinIdentity.State?
     var douyinChecked: Date?
     var douyinHandle: String?
     var douyinUID: String?
     var douyinSecUID: String?
     var sessionHint: Bool?
-
-    var isHistory: Bool {
-        guard sessionHint != true, chromePrimary != true else { return false }
-        if let state = googleState { return state == .signedOut || state == .missing }
-        if let state = douyinState { return state == .signedOut || state == .missing }
-        return observation == .previous || observation == .loginPage
-    }
-    var historyReason: String {
-        if let state = googleState { return state.rawValue }
-        if let state = douyinState { return state.rawValue }
-        return observation == .loginPage ? "上次打开时显示登录页" : "上次核对时显示了其他账户"
-    }
 
     var symbol: String? {
         let aliases = [
@@ -244,13 +212,13 @@ struct Account: Codable, Identifiable, Equatable {
     }
     var searchable: String {
         [
-            service, user, site?.host ?? "", googleSummary ?? "", douyinSummary ?? "",
+            service, user, site?.host ?? "", douyinSummary ?? "",
             isGoogle ? "Google Gmail Gemini 谷歌" : "",
             isDouyin ? "抖音 Douyin \(douyinHandle ?? "") \(douyinUID ?? "")" : "",
         ].joined(separator: " ")
     }
 }
-struct Addon: Codable, Identifiable, Equatable {
+struct Addon: Identifiable, Equatable {
     let id: String
     let name: String
     var status = "待确认"
@@ -275,26 +243,19 @@ struct Profile: Identifiable, Codable, Equatable {
     var accounts: [Account] = []
     var addons: [Addon] = []
     var inherited: [String] = []
-    var inventory: [Addon]?
-    var scanned: Date?
-    var loginPages: [String]?
     var checkedAt: Date?
-    var googleScanned: Date?
-    var douyinScanned: Date?
     var root: URL { URL(fileURLWithPath: path, isDirectory: true) }
     var user: URL { root.appendingPathComponent("Default") }
     var appearance: String { "\(browser.logoPrefix)-corner-v2-\(color)-\(badge)" }
 
+    // Only launcher configuration belongs in SQLite. Browser contents are transient.
     enum CodingKeys: String, CodingKey {
-        case id, name, browser, color, badge, path, identity, primary, accounts, addons, inherited, inventory, scanned,
-            loginPages, checkedAt, googleScanned, douyinScanned
+        case id, name, browser, color, badge, path, identity, primary
     }
 
     init(
         id: String = UUID().uuidString, name: String, browser: BrowserKind = .chrome, color: Int, badge: String,
-        path: String, identity: String, primary: Bool, accounts: [Account] = [], addons: [Addon] = [],
-        inherited: [String] = [], inventory: [Addon]? = nil, scanned: Date? = nil, loginPages: [String]? = nil,
-        checkedAt: Date? = nil, googleScanned: Date? = nil, douyinScanned: Date? = nil
+        path: String, identity: String, primary: Bool
     ) {
         self.id = id
         self.name = name
@@ -304,15 +265,6 @@ struct Profile: Identifiable, Codable, Equatable {
         self.path = path
         self.identity = identity
         self.primary = primary
-        self.accounts = accounts
-        self.addons = addons
-        self.inherited = inherited
-        self.inventory = inventory
-        self.scanned = scanned
-        self.loginPages = loginPages
-        self.checkedAt = checkedAt
-        self.googleScanned = googleScanned
-        self.douyinScanned = douyinScanned
     }
 
     init(from decoder: Decoder) throws {
@@ -325,27 +277,6 @@ struct Profile: Identifiable, Codable, Equatable {
         path = try c.decode(String.self, forKey: .path)
         identity = try c.decode(String.self, forKey: .identity)
         primary = try c.decode(Bool.self, forKey: .primary)
-        accounts = try c.decodeIfPresent([Account].self, forKey: .accounts) ?? []
-        addons = try c.decodeIfPresent([Addon].self, forKey: .addons) ?? []
-        inherited = try c.decodeIfPresent([String].self, forKey: .inherited) ?? []
-        inventory = try c.decodeIfPresent([Addon].self, forKey: .inventory)
-        scanned = try c.decodeIfPresent(Date.self, forKey: .scanned)
-        loginPages = try c.decodeIfPresent([String].self, forKey: .loginPages)
-        checkedAt = try c.decodeIfPresent(Date.self, forKey: .checkedAt)
-        googleScanned = try c.decodeIfPresent(Date.self, forKey: .googleScanned)
-        douyinScanned = try c.decodeIfPresent(Date.self, forKey: .douyinScanned)
-    }
-
-    var history: [Account] { accounts.filter(\.isHistory) }
-
-    // Keep the stored annotation order intact. Swift's stable sort preserves order within each group.
-    var homeAccounts: [Account] {
-        func rank(_ account: Account) -> Int {
-            if account.sessionHint == true { return 3 }
-            guard account.isGoogle else { return 2 }
-            return account.chromePrimary == true ? 0 : 1
-        }
-        return accounts.filter { !$0.isHistory }.sorted { rank($0) < rank($1) }
     }
 
     func validate() throws {
@@ -456,27 +387,7 @@ final class Database {
 
 struct Discovery {
     let layout: Layout
-    func labels() -> [String: [Account]] {
-        guard let file = layout.readme, let text = try? String(contentsOf: file, encoding: .utf8) else { return [:] }
-        var rows = [String: [Account]]()
-        for line in text.split(separator: "\n") where line.first == "|" {
-            let cols = line.dropFirst().split(separator: "|", omittingEmptySubsequences: false).map {
-                String($0).trimmed
-            }
-            guard cols.count >= 5, ["Default", "profile1", "profile2", "profile3"].contains(cols[0]) else { continue }
-            if cols[1].contains("@") { rows[cols[0], default: []].append(Account(service: "Google", user: cols[1])) }
-            for field in cols[2].split(separator: ";") {
-                let values = field.split(separator: ":", maxSplits: 1).map { String($0).trimmed }
-                if values.count == 2 && values[1].contains("@") {
-                    rows[cols[0], default: []].append(
-                        Account(service: values[0] == "GPT" ? "ChatGPT" : values[0], user: values[1]))
-                }
-            }
-        }
-        return rows
-    }
     func scan(excluding profiles: [Profile]) -> [Profile] {
-        let map = labels()
         var seen = Set(profiles.map(\.identity))
         var names = Set(profiles.map { $0.name.lowercased() })
         var result = [Profile]()
@@ -496,11 +407,8 @@ struct Discovery {
                     !profiles.contains(where: { $0.path == path.path }), seen.insert(identity).inserted
                 else { continue }
                 let original = primary ? "Default" : path.lastPathComponent
-                let legacy = kind == .chrome ? ["Default", "profile1", "profile2", "profile3"].firstIndex(of: original) : nil
-                guard
-                    legacy != nil || path.appendingPathComponent("Local State").exists
-                        || UUID(uuidString: original) != nil
-                else { continue }
+                guard primary || path.appendingPathComponent("Local State").exists
+                    || UUID(uuidString: original) != nil else { continue }
                 let suggested: String
                 if primary {
                     suggested = kind.primarySuggestedName
@@ -515,20 +423,10 @@ struct Discovery {
                     n += 1
                     name = String(suggested.prefix(34)) + " \(n)"
                 }
-                let color = legacy ?? (primary ? 0 : 4)
-                let badge = primary ? kind.primaryDefaultBadge : (legacy.map(String.init) ?? String(name.prefix(1)).uppercased())
-                var p = Profile(
-                    name: name, browser: kind, color: color, badge: badge,
+                let badge = primary ? kind.primaryDefaultBadge : String(name.prefix(1)).uppercased()
+                let p = Profile(
+                    name: name, browser: kind, color: primary ? 0 : 4, badge: badge,
                     path: path.path, identity: identity, primary: primary)
-                if kind == .chrome {
-                    let launcher = layout.applications.appendingPathComponent("\(original).app/Contents/MacOS/Launch")
-                    if let script = try? String(contentsOf: launcher, encoding: .utf8),
-                        script.contains("--user-data-dir=\"\(path.path)\""),
-                        script.contains("--profile-directory=Default")
-                    {
-                        p.accounts = map[original] ?? []
-                    }
-                }
                 if (try? p.checkDirectory()) != nil { result.append(p) }
             }
         }

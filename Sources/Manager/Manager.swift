@@ -2,18 +2,14 @@ import SwiftUI
 
 enum Panel: Identifiable {
     case editor(Profile?)
-    case history(String)
     case importing
     case extensions(Profile)
-    case douyinLabel(Profile, Account)
     case remove(Profile)
     case settings
     var id: String {
         switch self {
         case .editor: return "editor"
         case .extensions: return "extensions"
-        case .douyinLabel(_, let a): return "douyin-" + a.id
-        case .history(let id): return "history-" + id
         case .importing: return "import"
         case .remove: return "remove"
         case .settings: return "settings"
@@ -42,7 +38,7 @@ final class Manager: ObservableObject {
     @Published var disk = [String: [Addon]]()
     @Published var addonIcons = [String: [String: NSImage]]()
     @Published var inaccessible = Set<String>()
-    func inventoryUnavailable(_ p: Profile) -> Bool { p.inventory == nil && inaccessible.contains(p.id) }
+    func inventoryUnavailable(_ p: Profile) -> Bool { inaccessible.contains(p.id) }
     @Published var custom = UserDefaults.standard.bool(forKey: "custom") {
         didSet {
             #if !FIXTURE
@@ -66,7 +62,7 @@ final class Manager: ObservableObject {
     func profile(_ id: String) -> Profile? { profiles.first { $0.id == id } }
     func inventory(_ p: Profile) -> [Addon] {
         if !inaccessible.contains(p.id), let current = disk[p.id] { return current }
-        return p.inventory ?? []
+        return []
     }
     func refreshExtensions(_ p: Profile) async {
         let result = await Task.detached { Inheritance.inspectExtensions(p) }.value
@@ -77,11 +73,11 @@ final class Manager: ObservableObject {
     }
     // One worker at a time. The next poll picks up profiles added while the worker was busy.
     private func refreshAccounts() {
-        guard !accountRefreshInProgress, let database else { return }
+        guard !accountRefreshInProgress else { return }
         let now = Date()
         let targets = profiles.filter { p in
             guard let last = lastAccountRefresh[p.id] else { return true }
-            return running.contains(p.id) && now.timeIntervalSince(last) >= 120
+            return now.timeIntervalSince(last) >= 120
         }
         guard !targets.isEmpty else { return }
         accountRefreshInProgress = true
@@ -93,85 +89,32 @@ final class Manager: ObservableObject {
                 let snapshot = await Task.detached(priority: .utility) {
                     autoreleasepool { WebsiteAccounts.read(target) }
                 }.value
-                guard let snapshot, var current = profile(target.id), current.identity == target.identity,
-                    (try? current.checkDirectory()) != nil else { continue }
-                snapshot.apply(to: &current)
-                guard current != profile(target.id) else { continue }
-                do {
-                    try database.save(current)
-                    if let index = profiles.firstIndex(where: { $0.id == target.id }) { profiles[index] = current }
-                } catch {
-                    self.error = error.localizedDescription
+                guard let index = profiles.firstIndex(where: { $0.id == target.id }),
+                    profiles[index].identity == target.identity else { continue }
+                var current = profiles[index]
+                if let snapshot, (try? current.checkDirectory()) != nil {
+                    snapshot.apply(to: &current)
+                } else {
+                    current.accounts = []
+                    current.checkedAt = nil
                 }
+                profiles[index] = current
             }
-        }
-    }
-    func deleteHistory(_ account: Account, from target: Profile) {
-        perform {
-            guard let database, let index = profiles.firstIndex(where: { $0.id == target.id }),
-                profiles[index].identity == target.identity, account.isHistory,
-                let row = profiles[index].accounts.firstIndex(where: {
-                    $0.id == account.id && $0.isHistory && $0.user == account.user && $0.service == account.service
-                })
-            else { throw Problem("账户记录已变化，请重新查看。") }
-            var updated = profiles[index]
-            updated.accounts.remove(at: row)
-            try database.save(updated)
-            profiles[index] = updated
-            if case .history(let id) = panel, id == updated.id {
-                if !updated.history.isEmpty { return }
-                panel = nil
-            }
-            message("已删除本机历史记录")
         }
     }
 
-    func labelDouyin(profile target: Profile, account: Account, nickname: String, handle: String) {
-        perform {
-            guard let database, var p = profile(target.id), p.identity == target.identity,
-                let idx = p.accounts.firstIndex(where: { $0.id == account.id })
-            else { throw Problem("找不到此账户记录。") }
-            let cleanNick = nickname.trimmed
-            let cleanHandle = handle.trimmed
-            guard !cleanNick.isEmpty || !cleanHandle.isEmpty else {
-                throw Problem("请至少填写抖音昵称或抖音号。")
-            }
-            if !cleanNick.isEmpty && !cleanHandle.isEmpty
-                && cleanNick.caseInsensitiveCompare(cleanHandle) != .orderedSame
-            {
-                p.accounts[idx].user = "\(cleanNick)（抖音号：\(cleanHandle)）"
-            } else if !cleanNick.isEmpty {
-                p.accounts[idx].user = cleanNick
-            } else {
-                p.accounts[idx].user = "抖音号：\(cleanHandle)"
-            }
-            p.accounts[idx].douyinHandle = cleanHandle.isEmpty ? p.accounts[idx].douyinHandle : cleanHandle
-            p.accounts[idx].confirmed = Date()
-            if p.accounts[idx].douyinState == .loggedInUnknown {
-                p.accounts[idx].douyinState = .active
-            }
-            if p.accounts[idx].source.hasPrefix("抖音本机检测") {
-                p.accounts[idx].source = "抖音本机检测 · 手动标注"
-            }
-            try database.save(p)
-            try reload()
-            panel = nil
-            message("已更新「\(p.name)」的抖音账户标注。")
-        }
-    }
     func importExtensions(into target: Profile, selected: Set<String>) {
         perform {
-            guard let database, let source = primary(for: target.browser), var p = profile(target.id),
-                !p.primary, p.identity == target.identity, !busy.contains(p.id)
+            guard let source = primary(for: target.browser), let index = profiles.firstIndex(where: { $0.id == target.id }),
+                !profiles[index].primary, profiles[index].identity == target.identity, !busy.contains(target.id)
             else { throw Problem("无法确认目标浏览器，请稍后重试。") }
+            let p = profiles[index]
             try source.checkDirectory()
             try p.checkDirectory()
             let choices = Addon.available(from: inventory(source), excluding: inventory(p))
                 .filter { selected.contains($0.id) }
             guard !choices.isEmpty else { throw Problem("没有需要安装的扩展。") }
-            p.queueExtensions(choices)
-            try database.save(p)
-            try reload()
+            profiles[index].queueExtensions(choices)
             panel = nil
             go(p.id)
             launch(p, sites: choices.compactMap(\.storeURL))
@@ -204,13 +147,28 @@ final class Manager: ObservableObject {
         }
         for id in running.symmetricDifference(live) { lastAccountRefresh[id] = nil }
         if running != live { running = live }
-        refreshAccounts()
+        #if !FIXTURE
+            refreshAccounts()
+        #endif
         if issues != blocked { issues = blocked }
     }
     func scan() { discovered = Discovery(layout: layout).scan(excluding: profiles) }
     func reload() throws {
         guard let database else { throw Problem("本机数据库不可用。") }
-        profiles = try database.all()
+        let existing = Dictionary(uniqueKeysWithValues: profiles.map { ($0.id, $0) })
+        profiles = try database.all().map { configuration in
+            var updated = configuration
+            if let old = existing[updated.id], old.identity == updated.identity {
+                updated.addons = old.addons
+                updated.inherited = old.inherited
+            }
+            return updated
+        }
+        lastAccountRefresh.removeAll()
+        let ids = Set(profiles.map(\.id))
+        disk = disk.filter { ids.contains($0.key) }
+        addonIcons = addonIcons.filter { ids.contains($0.key) }
+        inaccessible.formIntersection(ids)
         poll()
         for p in profiles where disk[p.id] == nil {
             Task { await refreshExtensions(p) }
@@ -247,6 +205,7 @@ final class Manager: ObservableObject {
                 })
             else { throw Problem("已有同名浏览器，请换个名称。") }
             var target = ""
+            var created: Profile?
             if let original, var p = profile(original.id) {
                 p.name = name
                 p.badge = badge.trimmed
@@ -259,12 +218,16 @@ final class Manager: ObservableObject {
                     source: primary(for: browser)
                 ) { p in
                     try install(p)
+                    created = p
                     target = p.id
                 }
             } else {
                 throw Problem("找不到此 Profile。")
             }
             try reload()
+            if let created, let index = profiles.firstIndex(where: { $0.id == created.id }) {
+                profiles[index] = created
+            }
             panel = nil
             go(target)
             message("快捷方式已更新。运行中的图标会在下次启动时更新。")

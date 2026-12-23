@@ -84,7 +84,6 @@ enum DouyinIdentity {
         "sessionid", "sessionid_ss", "sid_tt", "uid_tt", "uid_tt_ss", "sid_guard",
         "passport_assist_user", "passport_auth_status", "passport_auth_status_ss",
     ]
-    static let unknownPlaceholder = "已登录抖音账户"
 
     static func validSecUID(_ text: String) -> Bool {
         let s = text.trimmed
@@ -521,99 +520,14 @@ extension Account {
 }
 
 extension Profile {
-    @discardableResult
-    mutating func applyDouyinDetection(_ result: DouyinIdentity.DetectionResult) -> Bool {
-        douyinScanned = result.checkedAt
-        if result.blocked && result.state == .missing { return false }
-
-        let existingIndices = accounts.indices.filter { accounts[$0].isDouyin }
-
-        switch result.state {
-        case .active:
-            let display = result.displayUser
-            let matchedIndex = existingIndices.first { idx in
-                let a = accounts[idx]
-                if let uid = result.uid, let aUID = a.douyinUID, uid == aUID { return true }
-                if let sec = result.secUID, let aSec = a.douyinSecUID, sec == aSec { return true }
-                if let handle = result.uniqueID, let aHandle = a.douyinHandle,
-                    handle.caseInsensitiveCompare(aHandle) == .orderedSame
-                { return true }
-                if a.user.trimmed.caseInsensitiveCompare(display) == .orderedSame { return true }
-                if let nick = result.nickname, a.user.trimmed.caseInsensitiveCompare(nick) == .orderedSame { return true }
-                return false
-            } ?? existingIndices.first { idx in
-                accounts[idx].douyinState == .loggedInUnknown || accounts[idx].user == DouyinIdentity.unknownPlaceholder
-            }
-
-            if let idx = matchedIndex {
-                accounts[idx].service = "抖音"
-                if accounts[idx].confirmed == nil {
-                    accounts[idx].user = display
-                    accounts[idx].source = result.source
-                }
-                if accounts[idx].address.trimmed.isEmpty { accounts[idx].address = "https://www.douyin.com/" }
-                accounts[idx].observed = result.lastActivity ?? result.checkedAt
-                accounts[idx].observation = .matched
-                accounts[idx].douyinState = .active
-                accounts[idx].douyinChecked = result.checkedAt
-                if let h = result.uniqueID { accounts[idx].douyinHandle = h }
-                if let u = result.uid { accounts[idx].douyinUID = u }
-                if let s = result.secUID { accounts[idx].douyinSecUID = s }
-            } else {
-                accounts.append(Account(
-                    service: "抖音",
-                    user: display,
-                    address: "https://www.douyin.com/",
-                    source: result.source,
-                    observed: result.lastActivity ?? result.checkedAt,
-                    observation: .matched,
-                    douyinState: .active,
-                    douyinChecked: result.checkedAt,
-                    douyinHandle: result.uniqueID,
-                    douyinUID: result.uid,
-                    douyinSecUID: result.secUID
-                ))
-            }
-            for idx in existingIndices where idx != matchedIndex {
-                accounts[idx].douyinState = .signedOut
-                accounts[idx].douyinChecked = result.checkedAt
-                accounts[idx].observation = .previous
-            }
-            return true
-
-        case .loggedInUnknown:
-            for idx in existingIndices where accounts[idx].douyinState == .active {
-                accounts[idx].douyinState = .missing
-                accounts[idx].observation = .previous
-            }
-            if let idx = existingIndices.first(where: { accounts[$0].user == DouyinIdentity.unknownPlaceholder }) {
-                accounts[idx].douyinState = .loggedInUnknown
-                accounts[idx].douyinChecked = result.checkedAt
-                accounts[idx].observed = result.lastActivity ?? result.checkedAt
-                accounts[idx].observation = .matched
-            } else {
-                accounts.append(Account(
-                    service: "抖音",
-                    user: DouyinIdentity.unknownPlaceholder,
-                    address: "https://www.douyin.com/",
-                    source: result.source,
-                    observed: result.lastActivity ?? result.checkedAt,
-                    observation: .matched,
-                    douyinState: .loggedInUnknown,
-                    douyinChecked: result.checkedAt
-                ))
-            }
-            return true
-
-        case .signedOut, .missing:
-            guard !existingIndices.isEmpty else { return false }
-            for idx in existingIndices {
-                accounts[idx].douyinState = result.state
-                accounts[idx].douyinChecked = result.checkedAt
-                accounts[idx].observation = result.state == .signedOut ? .loginPage : .previous
-            }
-            return true
-        }
+    mutating func applyDouyinDetection(_ result: DouyinIdentity.DetectionResult) {
+        accounts.removeAll { $0.isDouyin }
+        guard result.state == .active || result.state == .loggedInUnknown else { return }
+        accounts.append(Account(
+            service: "抖音", user: result.displayUser, address: "https://www.douyin.com/",
+            source: result.source, observed: result.lastActivity ?? result.checkedAt,
+            douyinState: result.state, douyinChecked: result.checkedAt, douyinHandle: result.uniqueID,
+            douyinUID: result.uid, douyinSecUID: result.secUID))
     }
 }
 

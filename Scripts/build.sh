@@ -31,8 +31,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleExecutable</key><string>MyProfiles</string>
 <key>CFBundleName</key><string>My Profiles</string>
 <key>CFBundleIconFile</key><string>App.icns</string>
-<key>CFBundleVersion</key><string>2</string>
-<key>CFBundleShortVersionString</key><string>0.4.1</string>
+<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>0.5.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
@@ -45,10 +45,6 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></array>
 </dict></plist>
 PLIST
-# Only legacy installations need a link back to local account annotations.
-if [[ -f profiles/legacy.md ]]; then
-  plutil -insert ProjectDirectory -string "$PWD" "$app/Contents/Info.plist"
-fi
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 echo "$PWD/$app"

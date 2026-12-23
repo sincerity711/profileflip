@@ -14,8 +14,6 @@ struct DouyinOpen: View {
                     Button(dest.rawValue) { model.open(profile, site: url) }
                 }
             }
-            Divider()
-            Button("标注昵称或抖音号…") { model.panel = .douyinLabel(profile, account) }
         } label: {
             Label("打开抖音", systemImage: "arrow.up.right")
         }

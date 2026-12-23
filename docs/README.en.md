@@ -3,7 +3,7 @@
 <h1 align="center">My Profiles</h1>
 
 <p align="center">A native Chrome and Edge profile switcher for macOS.<br>
-<a href="../README.md">简体中文</a> · Preview 0.4.1 · Simplified Chinese interface</p>
+<a href="../README.md">简体中文</a> · Preview 0.5.0 · Simplified Chinese interface</p>
 
 ![My Profiles with fictional accounts](preview.png)
 
@@ -25,12 +25,12 @@ The installer builds and signs the app locally. It opens the new app in `~/Appli
 
 Review the discovered directories and select the ones to manage, or press **⌘N** to create an empty environment. You can import bookmarks and selected preferences once from the same browser. Removing an environment leaves its browser data in place. Press **⌥⌘Q** to quit the manager completely.
 
-Each card previews up to three accounts. Select **历史** to review previous entries and use the trash button to remove an individual record. Deleting a record leaves browser cookies and website sessions intact.
+Each card previews up to three accounts. Select its title to see all entries read from the browser.
 
 ## Privacy and limitations
 
 My Profiles refreshes local hints for managed profiles using browser account information, site caches and cookie metadata. It does not read the password database or cookie values. Website changes and stale caches can produce incomplete or incorrect results. The label **身份待确认** means the site may have a session but the account identity is unknown. Check the website before acting.
 
-Account labels are stored locally in an unencrypted SQLite database under `~/Library/Application Support/My Profiles/`. Choosing a Google destination sends the selected email to Google as an `authuser` parameter.
+Account results and extension lists live only in memory. Each refresh replaces the previous results. The manager ignores old labels and saves only launcher configuration to SQLite. Choosing a Google destination sends the selected email to Google as an `authuser` parameter.
 
 Running app icons are experimental. Pin only the generated **MP ·** shortcuts. Opening a browser clone directly can launch the main profile.

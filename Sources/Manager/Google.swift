@@ -23,13 +23,6 @@ enum GoogleDestination: String, CaseIterable {
 }
 
 enum GoogleIdentity {
-    enum State: String, Codable {
-        case listed = "列表可见"
-        case active = "已核对可用"
-        case verification = "需验证"
-        case signedOut = "已退出"
-        case missing = "本次未见"
-    }
     static let chooser = URL(
         string: "https://accounts.google.com/AccountChooser?hl=en&continue=https%3A%2F%2Fmyaccount.google.com%2F")!
     static let expression = try! NSRegularExpression(
@@ -48,12 +41,6 @@ extension Account {
     var lookupKey: String {
         if (sessionHint == true && user == "身份待确认") || douyinState == .loggedInUnknown { return "session:" + service.lowercased() }
         return user.trimmed.lowercased()
-    }
-    var googleSummary: String? {
-        guard isGoogle else { return nil }
-        let parts = [chromePrimary == true ? "Chrome 主账户" : nil, googleState.map { "网页 · " + $0.rawValue }]
-        let label = parts.compactMap { $0 }.joined(separator: "  ·  ")
-        return label.isEmpty ? nil : label
     }
 }
 

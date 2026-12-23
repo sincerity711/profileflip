@@ -5,22 +5,22 @@ extension Smoke {
         var p = originals[0]
         var other = originals[1]
         p.accounts = [
-            Account(service: "Google", user: "ONE@example.org", chromePrimary: true, googleState: .active),
-            Account(service: "Google", user: "second+alias@example.org", googleState: .missing),
-            Account(service: "Google", user: "last@example.com", googleState: .verification),
+            Account(service: "Google", user: "ONE@example.org"),
+            Account(service: "Google", user: "second+alias@example.org"),
         ]
+        p.checkedAt = Date()
+        p.addons = [Addon(id: "temporary", name: "Local extension")]
+        p.inherited = ["Bookmarks"]
         let saved = try JSONEncoder().encode(p)
-        try expect(try JSONDecoder().decode(Profile.self, from: saved) == p, "preserve account history")
-        var card = p
-        let chat = Account(service: "ChatGPT", user: "one@example.org")
-        let legacy = Account(service: "Claude", user: "old@example.org", observation: .previous)
-        card.accounts = [chat, p.accounts[1], legacy, p.accounts[0], p.accounts[2]]
-        let originalOrder = card.accounts
-        try expect(
-            card.homeAccounts == [p.accounts[0], p.accounts[2], chat]
-                && card.history == [p.accounts[1], legacy]
-                && card.accounts == originalOrder,
-            "separate history while preserving order and primary account")
+        var json = try JSONSerialization.jsonObject(with: saved) as! [String: Any]
+        try expect(Set(json.keys) == ["id", "name", "browser", "color", "badge", "path", "identity", "primary"],
+            "only launcher configuration is serializable")
+        json["accounts"] = [["user": "obsolete@example.org", "service": "Google"]]
+        json["addons"] = [["id": "old", "name": "Private"]]
+        json["checkedAt"] = 0
+        let oldData = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(Profile.self, from: oldData)
+        try expect(decoded == originals[0], "ignore legacy accounts and inventory even when present")
         other.accounts.append(Account(service: "Google", user: "One@example.org"))
         other.accounts.append(Account(service: "Claude", user: "one@example.org"))
         let groups = AccountGroup.find(in: [p, other], query: " One@EXAMPLE.org ")
@@ -37,6 +37,6 @@ extension Smoke {
                 "no index or unescaped plus")
             try expect(dest.url(for: "foo@example.org&authuser=1") == nil, "reject query injection")
         }
-        print("Account history, reverse lookup and account URLs OK")
+        print("Configuration privacy, reverse lookup and account URLs OK")
     }
 }

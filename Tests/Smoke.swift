@@ -13,16 +13,12 @@ struct Smoke {
         try fm.copyItem(
             at: URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(".build/Helpers"),
             to: fake.appendingPathComponent("Contents/Helpers"))
-        let layout = Layout(home: root, manager: fake, readme: nil)
+        let layout = Layout(home: root, manager: fake)
         let browser = Browser(layout: layout)
         let shortcuts = Shortcuts(layout: layout)
         let db = try Database(layout)
         var all = [Profile]()
-        let labels = root.appendingPathComponent("legacy.md")
-        try Data("| Default | work@example.org | GPT: team@example.org | dir | app |".utf8).write(to: labels)
-        let discovery = Discovery(layout: Layout(home: root, manager: fake, readme: labels))
-        try expect(discovery.labels()["Default"]?.map(\.user) == ["work@example.org", "team@example.org"], "local labels")
-        try expect(Discovery(layout: layout).labels().isEmpty, "no labels in a clean checkout")
+        let discovery = Discovery(layout: layout)
         do {
             for i in 1...3 {
                 try Inheritance().create(layout: layout, name: "Isolated \(i)", color: i, badge: "\(i)", source: nil)
@@ -43,31 +39,14 @@ struct Smoke {
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
             try expect(manager.profile(all[1].id)?.accounts.map(\.user) == ["auto@example.org"], "startup account refresh")
+            try expect(try Database(layout).all() == all, "automatic reads must not write accounts")
             try fm.removeItem(at: preferences)
-            try db.save(all[1])
-            print("Automatic account refresh OK")
-            var sample = all[0]
-            let old = Account(service: "Claude", user: "former@example.org", observation: .loginPage)
-            let current = Account(service: "Claude", user: "current@example.org", observation: .matched)
-            let other = Account(service: "ChatGPT", user: old.user, observation: .previous)
-            sample.accounts = [current, old, other]
-            try db.save(sample)
             try manager.reload()
-            manager.panel = .history(sample.id)
-            manager.deleteHistory(current, from: sample)
-            try expect(manager.error != nil && manager.profile(sample.id) == sample, "protect current account")
-            manager.error = nil
-            manager.deleteHistory(old, from: sample)
-            try expect(manager.profile(sample.id)?.accounts == [current, other] && manager.panel != nil, "delete one exact record")
-            try expect(try Database(layout).all().first?.accounts == [current, other], "persist history deletion")
-            manager.deleteHistory(other, from: sample)
-            try expect(manager.profile(sample.id)?.accounts == [current] && manager.panel == nil, "close empty history")
-            try expect(!manager.profile(sample.id)!.matches("former@") && sample.user.directory, "update search and keep data")
-            try db.save(all[0])
-            print("History deletion and current account protection OK")
+            try expect(manager.profile(all[1].id)?.accounts.isEmpty == true, "no cached accounts after reload")
+            print("Read-only automatic account refresh OK")
             let edgeRoot = root.appendingPathComponent("edge-douyin-suite")
             try edgeRoot.makeDirectory()
-            let edgeLayout = Layout(home: edgeRoot, manager: fake, readme: nil)
+            let edgeLayout = Layout(home: edgeRoot, manager: fake)
             try testEdgeAndDouyin(layout: edgeLayout, db: try Database(edgeLayout), shortcuts: Shortcuts(layout: edgeLayout))
             var edited = all[0]
             edited.name = "Research"
@@ -75,7 +54,8 @@ struct Smoke {
             edited.accounts = [Account(service: "Claude", user: "test@invalid.example")]
             try shortcuts.install(edited, replacing: all[0]) { try db.save(edited) }
             all[0] = edited
-            try expect(try Database(layout).all() == all, "sqlite persistence")
+            all[0].accounts = []
+            try expect(try Database(layout).all() == all, "only launcher configuration persists")
             try expect(edited.matches("test@") && edited.matches("clAuDe"), "search")
             try expect(Account(address: "javascript:alert(1)").site == nil, "url")
             let file = edited.root.appendingPathComponent("SingletonLock")
@@ -134,6 +114,8 @@ struct Smoke {
             try expect(target.accounts == edited.accounts && target.addons.count == 1 &&
                 target.addons[0].status == "待确认" && target.addons[0].storeURL?.absoluteString ==
                 "https://chromewebstore.google.com/detail/" + b.id, "queue safely in existing profile")
+            try db.save(target)
+            try expect(try Database(layout).all().first { $0.id == target.id } == all[0], "no persisted extension list or account data")
             try expect(target.displayedExtensions([a, b]) == [a, b], "installed replaces pending")
             let plan = Inheritance(
                 bookmarks: true, preferences: false, addons: [Addon(id: String(repeating: "a", count: 32), name: "A")]

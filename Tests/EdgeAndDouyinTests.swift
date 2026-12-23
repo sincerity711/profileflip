@@ -163,7 +163,7 @@ extension Smoke {
         try expect(cookieOnly.state == .loggedInUnknown && cookieOnly.lastActivity != nil, "cookie-only loggedInUnknown")
 
         // Apply unknown detection -> adds placeholder
-        try expect(edgeProfile.applyDouyinDetection(cookieOnly), "apply unknown detection")
+        edgeProfile.applyDouyinDetection(cookieOnly)
         try expect(
             edgeProfile.accounts.count == 1 && edgeProfile.accounts[0].isDouyin
                 && edgeProfile.accounts[0].douyinState == .loggedInUnknown,
@@ -214,7 +214,7 @@ extension Smoke {
         let afterDelete = DouyinIdentity.detect(in: edgeProfile, now: now)
         try expect(afterDelete.state == .loggedInUnknown, "leveldb deletion tombstone respected")
 
-        // 5f. IndexedDB detection (creator.douyin.com) with a different account -> preserves old account as signedOut
+        // 5f. IndexedDB detection (creator.douyin.com) with a different account -> replaces the previous result
         let idbDir = edgeProfile.user.appendingPathComponent("IndexedDB/https_creator.douyin.com_0.indexeddb.leveldb")
         try idbDir.makeDirectory()
         let creatorPayload = Data([0xff, 0x0d]) + Data(#"{"nickname":"创作者二号","short_id":"99887766"}"#.utf8)
@@ -226,10 +226,12 @@ extension Smoke {
             "indexeddb creator extraction")
         edgeProfile.applyDouyinDetection(idbResult)
         try expect(
-            edgeProfile.accounts.count == 2
-                && edgeProfile.accounts[0].douyinState == .signedOut
-                && edgeProfile.accounts[1].douyinState == .active,
-            "preserve previous douyin account as signedOut on switch")
+            edgeProfile.accounts.count == 1 && edgeProfile.accounts[0].douyinState == .active
+                && edgeProfile.accounts[0].user == idbResult.displayUser,
+            "replace previous identity on switch")
+        try db.save(edgeProfile)
+        try expect(try db.all().first { $0.id == edgeProfile.id }?.accounts.isEmpty == true,
+            "browser identity remains in memory only")
 
         // 5g. Expired session cookies -> signedOut
         try writeCookiesDB(
@@ -238,14 +240,8 @@ extension Smoke {
         let expiredResult = DouyinIdentity.detect(in: edgeProfile, now: now)
         try expect(expiredResult.state == .signedOut, "expired cookie -> signedOut")
         edgeProfile.applyDouyinDetection(expiredResult)
-        try expect(edgeProfile.accounts.allSatisfy { $0.douyinState == .signedOut }, "mark all douyin signedOut")
+        try expect(edgeProfile.accounts.isEmpty, "expired accounts disappear")
 
-        // Persist Edge profile with Douyin accounts to SQLite and verify round-trip
-        try db.save(edgeProfile)
-        let reloaded = try db.all().first { $0.id == edgeProfile.id }
-        try expect(reloaded == edgeProfile, "sqlite round-trip edge + douyin")
-
-        // Session indicators are local hints, never proof of the owner of a saved label.
         let cookies = edgeProfile.user.appendingPathComponent("Cookies")
         let rows = Website.supported.map { ("." + $0.domain, $0.markers[0], "fixture-only", futureUTC, Int64(1), recentUTC) }
         try writeCookiesDB(at: cookies, rows: rows)
@@ -263,18 +259,18 @@ extension Smoke {
         try expect(hints.count == Website.supported.count && Set(hints.map(\.service)).count == hints.count, "one hint per site")
         try expect(hints.first { $0.service == "ChatGPT" }?.user == "new@example.org", "cached identity")
         try expect(hints.first { $0.service == "GitHub" }?.user == "身份待确认", "reject spoofed origin")
-        try expect(edgeProfile.accounts.contains(saved), "preserve previous labels")
+        try expect(!edgeProfile.accounts.contains(saved), "discard previous labels")
         try expect(!String(decoding: try JSONEncoder().encode(edgeProfile), as: UTF8.self).contains("fixture-only"), "metadata only")
         try fm.removeItem(at: cookies)
         WebsiteAccounts.read(edgeProfile, now: now)?.apply(to: &edgeProfile)
-        try expect(edgeProfile.accounts.filter { $0.sessionHint == true } == hints, "unavailable keeps history")
+        try expect(edgeProfile.accounts.isEmpty, "no fallback when data is unavailable")
         try writeCookiesDB(at: cookies, rows: [
             ("notgithub.com", "user_session", "", futureUTC, 1, recentUTC),
             (".github.com", "user_session", "", pastUTC, 1, pastUTC),
             (".github.com", "theme", "", futureUTC, 1, recentUTC),
         ])
         WebsiteAccounts.read(edgeProfile, now: now)?.apply(to: &edgeProfile)
-        try expect(!edgeProfile.accounts.contains { $0.sessionHint == true } && edgeProfile.accounts.contains(saved),
+        try expect(edgeProfile.accounts.isEmpty,
             "expiry, unrelated markers and spoofed domains")
         print("Website sessions, account identities and expiry OK")
 

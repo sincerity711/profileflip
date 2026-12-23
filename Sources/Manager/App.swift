@@ -34,7 +34,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
             manager = Manager(
                 layout: Layout(
                     home: Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("sandbox"),
-                    manager: Bundle.main.bundleURL, readme: nil))
+                    manager: Bundle.main.bundleURL))
         #else
             manager = Manager()
         #endif

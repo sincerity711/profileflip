@@ -123,38 +123,6 @@ extension View {
 }
 private struct TileAccount: View {
     let account: Account
-    let showPrimary: Bool
-
-    private var status: (icon: String, color: Color, label: String, help: String)? {
-        if account.sessionHint == true {
-            return ("clock", .secondary, "本机会话", "发现会话记录，需在网页中确认身份和登录状态")
-        }
-        if let state = account.googleState, let summary = account.googleSummary {
-            switch state {
-            case .active: return ("checkmark.circle.fill", .green, "", summary)
-            case .verification: return ("exclamationmark.triangle.fill", .orange, "需验证", summary)
-            case .listed: return ("questionmark.circle", .secondary, "待核对", summary)
-            case .signedOut, .missing: return ("clock", .secondary, state.rawValue, summary)
-            }
-        }
-        if let state = account.douyinState, let summary = account.douyinSummary {
-            let help = summary + (account.douyinChecked.map { " · " + $0.formatted() } ?? "")
-            switch state {
-            case .active: return ("checkmark.circle.fill", .green, "", help)
-            case .loggedInUnknown: return ("checkmark.circle", .blue, "已登录", help)
-            case .signedOut: return ("exclamationmark.triangle.fill", .orange, "已过期", help)
-            case .missing: return ("clock", .secondary, "未登录", help)
-            }
-        }
-        guard let note = account.observation else { return nil }
-        let help = note.description + (account.observed.map { " · " + $0.formatted() } ?? "")
-        switch note {
-        case .matched: return ("checkmark.circle.fill", .green, "", help)
-        case .verification: return ("exclamationmark.triangle.fill", .orange, "需验证", help)
-        case .previous, .loginPage: return ("clock", .secondary, "历史", help)
-        }
-    }
-
     var body: some View {
         HStack(spacing: 8) {
             Service(name: account.service, address: account.address)
@@ -162,59 +130,11 @@ private struct TileAccount: View {
                 .help(account.service)
             Text(account.user).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading).help(account.user)
-            if showPrimary && account.chromePrimary == true {
-                Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(.secondary)
-                    .accessibilityLabel("Chrome 主账户").help("Chrome 主账户")
-            }
-            if let status {
-                Image(systemName: status.icon).font(.caption).foregroundStyle(status.color)
-                    .frame(width: 14).accessibilityLabel(status.label.isEmpty ? status.help : status.label).help(status.help)
+            if account.sessionHint == true {
+                Image(systemName: "globe").font(.caption).foregroundStyle(.secondary)
+                    .help("浏览器中有会话线索，请在网页核对登录状态")
             }
         }.font(.system(size: 12.5)).frame(height: 19)
-    }
-}
-
-struct HistoryButton: View {
-    @EnvironmentObject private var model: Manager
-    let p: Profile
-
-    var body: some View {
-        if !p.history.isEmpty {
-            Button {
-                model.panel = .history(p.id)
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "clock.arrow.circlepath")
-                    Text("历史 \(p.history.count)")
-                }.font(.system(size: 12)).fixedSize().padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.primary.opacity(0.06), in: Capsule())
-            }.buttonStyle(.plain).foregroundStyle(.secondary).help("查看和删除历史账户记录")
-        }
-    }
-}
-
-struct DeleteHistoryButton: View {
-    @EnvironmentObject private var model: Manager
-    @MPState private var confirming = false
-    let p: Profile
-    let a: Account
-
-    var body: some View {
-        if a.isHistory {
-            Button(role: .destructive) {
-                confirming = true
-            } label: {
-                Image(systemName: "trash").frame(width: 28, height: 28).contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless).help("删除这条历史记录")
-            .accessibilityLabel("删除 \(a.service) 的历史记录")
-            .alert("删除这条历史记录？", isPresented: $confirming) {
-                Button("取消", role: .cancel) {}
-                Button("删除", role: .destructive) { model.deleteHistory(a, from: p) }
-            } message: {
-                Text("「\(p.name)」中的 \(a.service) · \(a.user)\n只删除 My Profiles 的这条记录。不会退出网站，也不会清除浏览器 Cookie。")
-            }
-        }
     }
 }
 
@@ -222,7 +142,7 @@ struct Tile: View {
     @EnvironmentObject var model: Manager
     let p: Profile
     var body: some View {
-        let accounts = p.homeAccounts
+        let accounts = p.accounts
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Button {
@@ -252,12 +172,11 @@ struct Tile: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 if accounts.isEmpty {
-                    Text(p.history.isEmpty ? "暂无账户记录" : "仅有历史记录")
+                    Text("未读到账户")
                         .font(.callout).foregroundStyle(.secondary)
                 }
-                let multipleGoogle = accounts.lazy.filter(\.isGoogle).prefix(2).count == 2
                 ForEach(accounts.prefix(3)) { account in
-                    TileAccount(account: account, showPrimary: multipleGoogle)
+                    TileAccount(account: account)
                 }
             }.frame(maxWidth: .infinity, minHeight: 73, alignment: .leading).padding(.vertical, 14)
             Divider()
@@ -269,7 +188,6 @@ struct Tile: View {
                         model.inventoryUnavailable(p) ? "无法读取扩展" : "\(model.inventory(p).count) 个扩展",
                         systemImage: "puzzlepiece.extension")
                 }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
-                HistoryButton(p: p)
                 Spacer()
                 OpenButton(p: p)
             }.padding(.top, 10)
@@ -290,22 +208,12 @@ struct AccountRow: View {
                     Text("本机会话 · 请在网页核对身份" + (a.observed.map { " · " + $0.formatted() } ?? "")).font(.caption).foregroundStyle(.secondary)
                 } else if a.source == "Chrome 账户列表" {
                     Text("Chrome 账户列表 · 网页登录状态未知").font(.caption).foregroundStyle(.secondary)
-                } else if let summary = a.googleSummary {
-                    Text(summary + (a.googleChecked.map { " · " + $0.formatted() } ?? "")).font(.caption)
-                        .foregroundStyle(a.googleState == .active ? Color.green : .secondary)
                 } else if let summary = a.douyinSummary {
                     let color: Color =
                         a.douyinState == .active
                         ? .green : (a.douyinState == .loggedInUnknown ? .blue : (a.douyinState == .signedOut ? .orange : .secondary))
                     Text(summary + (a.douyinChecked.map { " · " + $0.formatted() } ?? "")).font(.caption)
                         .foregroundStyle(color)
-                } else if let note = a.observation {
-                    Text(note.description + (a.observed.map { " · " + $0.formatted() } ?? "")).font(.caption)
-                        .foregroundStyle(
-                            note == .matched ? Color.green : (note == .verification ? .orange : .secondary))
-                }
-                if a.googleSummary == nil && a.douyinSummary == nil && a.observation == nil, let date = a.confirmed {
-                    Text("上次确认 " + date.formatted()).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()
@@ -327,7 +235,6 @@ struct AccountRow: View {
             } else {
                 OpenButton(p: p, site: a.site)
             }
-            DeleteHistoryButton(p: p, a: a)
         }.padding(.vertical, 12)
     }
 }
@@ -360,15 +267,14 @@ struct Detail: View {
             }
             HStack {
                 Text("账户").font(.title3.bold())
-                HistoryButton(p: p)
                 if let date = p.checkedAt {
-                    Text("更新于 " + date.formatted()).font(.caption).foregroundStyle(.secondary)
+                    Text("读取于 " + date.formatted()).font(.caption).foregroundStyle(.secondary)
                 }
             }
             VStack(alignment: .leading, spacing: 0) {
-                let accounts = p.homeAccounts
+                let accounts = p.accounts
                 if accounts.isEmpty {
-                    Text("暂无账户记录").foregroundStyle(.secondary).padding(.vertical, 20)
+                    Text("未读到账户").foregroundStyle(.secondary).padding(.vertical, 20)
                 }
                 ForEach(accounts) { a in
                     if accounts.first?.id != a.id { Divider() }
@@ -402,7 +308,7 @@ struct Detail: View {
                         }
                         Text(item.name).lineLimit(1)
                         Spacer()
-                        Text(item.status == "已安装" && model.inaccessible.contains(p.id) ? "上次记录" : item.status)
+                        Text(item.status)
                             .foregroundStyle(.secondary)
                         if item.status == "待确认" || item.status == "未成功", let url = item.storeURL {
                             Button(item.status == "待确认" ? "前往安装" : "重试安装") { model.open(p, site: url) }

@@ -18,44 +18,6 @@ struct Panels: View {
             switch panel {
             case .editor(let p): Editor(original: p)
             case .extensions(let p): ExtensionImport(target: p)
-            case .douyinLabel(let p, let a): DouyinLabelEditor(profile: p, account: a)
-            case .history(let id):
-                if let profile = model.profile(id) {
-                    let records = profile.history
-                    HStack {
-                        Text("历史账户").font(.title2.bold())
-                        Text(profile.name).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer()
-                        Text("\(records.count) 条").foregroundStyle(.secondary)
-                    }
-                    Text("删除只影响本机记录，不会退出网站或清除 Cookie。")
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            ForEach(records) { a in
-                                if a.id != records.first?.id { Divider() }
-                                HStack(spacing: 12) {
-                                    Service(name: a.service, address: a.address, iconOnly: true)
-                                        .frame(width: 31, height: 31)
-                                        .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(a.user).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                                            .textSelection(.enabled).help(a.user)
-                                        Text(a.service + " · " + a.historyReason)
-                                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    Spacer()
-                                    DeleteHistoryButton(p: profile, a: a)
-                                }.padding(.horizontal, 12).frame(height: 62)
-                            }
-                        }
-                    }.frame(height: min(315, CGFloat(records.count) * 63)).scrollBounceBehavior(.basedOnSize)
-                        .surface()
-                }
-                HStack {
-                    Spacer()
-                    Button("完成") { model.panel = nil }.keyboardShortcut(.cancelAction).controlSize(.large)
-                }
             case .importing:
                 Text("接管已有浏览器").font(.title2.bold())
                 Text("勾选后将创建 MP · 快捷方式，并在本机自动识别常用网站的账户和会话。原启动器和登录数据会保留。").foregroundStyle(.secondary).fixedSize(
@@ -82,12 +44,6 @@ struct Panels: View {
                                             }
                                             Text(p.path).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                                                 .fixedSize(horizontal: false, vertical: true)
-                                            ForEach(p.accounts) { a in
-                                                HStack {
-                                                    Service(name: a.service, address: a.address)
-                                                    Text(a.user)
-                                                }.font(.callout)
-                                            }
                                         }
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -104,7 +60,7 @@ struct Panels: View {
                 }
             case .remove(let p):
                 Text("移除「\(p.name)」？").font(.title2.bold())
-                Text("将删除管理记录、\(p.accounts.count) 条账户记录和继承清单。生成的快捷方式及托管 \(p.browser.shortName) 副本将移入废纸篓。")
+                Text("将删除此环境的管理配置。生成的快捷方式及托管 \(p.browser.shortName) 副本将移入废纸篓。")
                 Text("保留原启动器、登录状态及浏览器数据，可重新接管。").fontWeight(.medium)
                 Text(p.path).textSelection(.enabled).foregroundStyle(.secondary)
                 HStack {
@@ -246,49 +202,6 @@ struct Editor: View {
 // The standalone Command Line Tools SDK ships the State wrapper without the SwiftUI macro plug-in.
 typealias MPState<Value> = SwiftUI.State<Value>
 
-struct DouyinLabelEditor: View {
-    @EnvironmentObject var model: Manager
-    let profile: Profile
-    let account: Account
-    @MPState private var nickname: String
-    @MPState private var handle: String
-
-    init(profile: Profile, account: Account) {
-        self.profile = profile
-        self.account = account
-        let initialNick = account.user == DouyinIdentity.unknownPlaceholder ? "" : account.user
-        _nickname = MPState(initialValue: initialNick)
-        _handle = MPState(initialValue: account.douyinHandle ?? "")
-    }
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Badge(profile, 38)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("标注抖音账户").font(.title2.bold())
-                Text("所属浏览器 · " + profile.name).foregroundStyle(.secondary)
-            }
-        }
-        Text("当抖音未在本地缓存昵称时，可以打开主页核对后在此补充昵称或抖音号，便于搜索和区分。").foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("抖音昵称", text: $nickname)
-            TextField("抖音号（可选）", text: $handle)
-        }.textFieldStyle(.roundedBorder).controlSize(.large)
-        HStack {
-            if let url = DouyinDestination.profile.url(secUID: account.douyinSecUID) {
-                Button("打开抖音主页核对") { model.open(profile, site: url) }
-            }
-            Spacer()
-            Button("取消") { model.panel = nil }.keyboardShortcut(.cancelAction)
-            Button("保存") {
-                model.labelDouyin(profile: profile, account: account, nickname: nickname, handle: handle)
-            }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                .disabled(nickname.trimmed.isEmpty && handle.trimmed.isEmpty)
-        }.controlSize(.large)
-    }
-}
-
 struct ExtensionImport: View {
     @EnvironmentObject var model: Manager
     let target: Profile
@@ -312,13 +225,12 @@ struct ExtensionImport: View {
             if loading {
                 ProgressView().controlSize(.small)
             } else if model.inventoryUnavailable(source) {
-                Text("无法读取 \(source.name) 的扩展目录，也没有可用的历史记录。")
+                Text("无法读取 \(source.name) 的扩展目录。")
             } else if items.isEmpty {
                 Text(model.inventory(source).isEmpty ? "\(source.name) 中暂无可导入的扩展。" : "目标浏览器已有这些扩展。")
             } else {
-                if model.inaccessible.contains(source.id) || model.inaccessible.contains(target.id) {
-                    Text(model.inventoryUnavailable(target) ? "无法读取目标扩展，请确认勾选项。" : "部分目录无法读取，已使用上次保存的扩展清单。")
-                        .foregroundStyle(.secondary)
+                if model.inventoryUnavailable(target) {
+                    Text("无法读取目标扩展，请确认勾选项。").foregroundStyle(.secondary)
                 }
                 HStack {
                     Text("已选 \(choices.count) / \(items.count)").fontWeight(.medium)

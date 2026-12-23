@@ -133,7 +133,7 @@ struct Home: View {
         } else if model.selected == "accounts" {
             heading("账户索引", "\(model.counts) 条记录")
             list
-            Text("账户和会话来自本机记录，实际登录状态以网页为准。").foregroundStyle(.secondary)
+            Text("账户信息直接从浏览器读取，仅在当前运行期间显示。实际登录状态以网页为准。").foregroundStyle(.secondary)
         } else if let p = model.profile(model.selected) {
             Detail(p: p)
         } else {

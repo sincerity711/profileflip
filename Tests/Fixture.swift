@@ -53,54 +53,40 @@ extension App {
                             let kind: BrowserKind = name == "Research" ? .edge : .chrome
                             manager.edit(nil, name: name, browser: kind, color: n, badge: String(n), plan: Inheritance())
                         }
-                        guard var p = manager.profiles.first(where: { $0.name == name }) else {
-                            throw Problem(manager.error ?? "create failed")
-                        }
-                        if n < 3 {
-                            p.accounts = [
-                                Account(service: "Google", user: "person\(n)@example.com", chromePrimary: true, googleState: .active),
-                                Account(service: "ChatGPT", user: "team\(n)@example.com"),
-                            ]
-                            if n == 0 {
-                                p.accounts.append(Account(service: "Claude", user: "ai@example.com"))
-                                p.accounts.append(Account(service: "Google", user: "secondary@example.com", googleState: .active))
-                            }
-                            if name == "Research" {
-                                p.accounts.append(
-                                    Account(
-                                        service: "抖音", user: "示例创作者（抖音号：demo_dy）",
-                                        address: "https://www.douyin.com/", source: "抖音本机检测 · Cookie + Local Storage",
-                                        douyinState: .active, douyinChecked: Date(), douyinHandle: "demo_dy"))
-                            }
-                            try db.save(p)
-                        }
                     }
                     try manager.reload()
                 }
-                guard var preview = manager.primary else { throw Problem("missing fixture") }
-                preview.accounts.removeAll { $0.service == "Claude" || $0.isHistory }
-                preview.accounts.append(Account(service: "Claude", user: "archive@example.org", observation: .loginPage))
-                preview.accounts.append(Account(service: "ChatGPT", user: "past@example.com", observation: .previous))
-                try db.save(preview)
-                if var work = manager.profiles.first(where: { $0.name == "Work" }) {
-                    work.accounts = [
-                        Account(service: "Google", user: "design.studio@example.com", googleState: .active),
-                        Account(service: "Notion", user: "studio@example.org", observation: .matched),
-                        Account(service: "GitHub", user: "design-team", observation: .matched),
-                        Account(service: "Figma", user: "studio@example.org"),
-                    ]
-                    try db.save(work)
+                // The preview uses only synthetic, in-memory accounts in its isolated sandbox.
+                for i in manager.profiles.indices {
+                    let accounts: [Account]
+                    switch manager.profiles[i].name {
+                    case "Default":
+                        accounts = [
+                            Account(service: "Google", user: "personal@example.com", source: "Chrome 账户列表"),
+                            Account(service: "ChatGPT", user: "team@example.com", sessionHint: true),
+                            Account(service: "Claude", user: "studio@example.org", sessionHint: true),
+                        ]
+                    case "Work":
+                        accounts = [
+                            Account(service: "Google", user: "design.studio@example.com", source: "Chrome 账户列表"),
+                            Account(service: "Notion", user: "studio@example.org", sessionHint: true),
+                            Account(service: "GitHub", user: "design-team", sessionHint: true),
+                            Account(service: "Figma", user: "studio@example.org", sessionHint: true),
+                        ]
+                    case "Research":
+                        accounts = [
+                            Account(service: "Perplexity", user: "lab@example.com", sessionHint: true),
+                            Account(service: "ChatGPT", user: "身份待确认", sessionHint: true),
+                            Account(service: "抖音", user: "示例创作者", douyinState: .active),
+                        ]
+                    default: accounts = []
+                    }
+                    manager.profiles[i].accounts = accounts
                 }
-                try manager.reload()
                 await manager.refreshExtensions(source)
                 manager.go("home")
                 try await Task.sleep(nanoseconds: 700_000_000)
                 capture("home")
-                manager.panel = .history(source.id)
-                try await Task.sleep(nanoseconds: 600_000_000)
-                capture("history")
-                manager.panel = nil
-                try await Task.sleep(nanoseconds: 500_000_000)
                 manager.panel = .editor(nil)
                 try await Task.sleep(nanoseconds: 600_000_000)
                 capture("editor")
